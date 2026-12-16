@@ -20,9 +20,17 @@ module.exports = async (req, res) => {
         body: JSON.stringify({ domains: [domain], maxItems: 1 })
       }
     );
-    if (!r.ok) return res.status(502).json({ error: `Apify error ${r.status} (token ya credit check karein)` });
-    const item = (await r.json())[0];
-    if (!item || item.status === "error") return res.status(502).json({ error: "Is domain ka data nahi mila" });
+    const text = await r.text();
+    if (!r.ok) return res.status(502).json({ error: `Apify error ${r.status}`, detail: text.slice(0, 300) });
+    let items;
+    try { items = JSON.parse(text); } catch (e) { items = []; }
+    const item = items[0];
+    if (!item) return res.status(502).json({ error: "Actor ne koi result nahi diya", detail: text.slice(0, 300) });
+    if (item.status === "error")
+      return res.status(502).json({
+        error: "Actor error",
+        detail: String(item.error || item.message || item.reason || JSON.stringify(item)).slice(0, 300)
+      });
     // Cache 24h on Vercel's edge so repeated lookups do not use Apify credit
     res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
     return res.status(200).json(item);
