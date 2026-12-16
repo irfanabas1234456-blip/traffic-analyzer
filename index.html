@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Traffic Analyzer</title>
+<link rel="icon" href="icon.png">
 <style>
 :root{--red:#c8141b;--red2:#e11d24;--ink:#1c1c1e;--mute:#6b7280;--bg:#f3f4f6;--card:#fff;--line:#e5e7eb;--up:#16a34a}
 *{box-sizing:border-box;margin:0}
@@ -69,7 +70,7 @@ ol{padding:6px 14px 10px 30px}ol li{padding:7px 0;border-top:1px solid var(--lin
 </head>
 <body>
 <aside>
-  <div class="logo"><div style="font-size:34px;color:var(--red)">📈</div><h1>Traffic<br><span style="color:var(--red)">Analyzer</span></h1><small>Analyze • Track • Grow</small></div>
+  <div class="logo"><img src="icon.png" alt="" onerror="this.replaceWith(document.createTextNode('📈'))" style="width:56px;height:56px;object-fit:contain;display:block;margin:0 auto 4px"><h1>Traffic<br><span style="color:var(--red)">Analyzer</span></h1><small>Analyze • Track • Grow</small></div>
   <nav>
     <a class="on" href="#top">🏠 Dashboard</a><a href="#chart">📊 Performance</a><a href="#kw">🔍 Keywords</a><a href="#art">📄 Top Articles</a><a href="#ctry">🌐 Countries</a><a href="#top">🔗 Domain Analyzer</a><hr>
     <a href="#top">🛡️ DR Checker</a><a href="#hist">🕒 Traffic History</a><a href="#ctry">📍 Top Countries</a><a href="#pages">📚 Landing Pages</a><a href="#se">🥧 Search Engine Share</a><a href="#q">📶 Traffic Queries</a><a href="#kw">⭐ Top Keywords</a>
@@ -145,7 +146,7 @@ function generate(domain){
     countries:names.map((n,i)=>[n,(cs[i]+(r()*2-1)).toFixed(1)]),
     arts:[["Best Hotel Deals for 2026",.32],["Travel Tips for Families",.25],["Luxury Vacation Guide",.19]].map(([t,s])=>[t,Math.round(end*s)])};
 }
-const K=n=>n>=1000?(n/1000).toFixed(1).replace(/\.0$/,"")+"K":n;
+const K=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,"")+"M":n>=1000?(n/1000).toFixed(1).replace(/\.0$/,"")+"K":n;
 
 function line(svg,series,colors,w,h,pad,opts={}){
   const max=Math.max(...series.flat())*1.1, n=series[0].length;
@@ -184,19 +185,29 @@ const pc=v=>Math.round((v||0)*100);
 const dur=s=>s?Math.floor(s/60)+"m "+Math.round(s%60)+"s":"-";
 /* Real data: maps the Apify Similarweb result to the dashboard shape */
 function fromApify(it,domain){
-  if(it.status==="no_data"||!it.estimatedMonthlyVisits)throw new Error("Is domain ka Similarweb par data nahi hai (shayad bohat chhoti site).");
-  const m=it.estimatedMonthlyVisits,keys=Object.keys(m).sort(),vis=keys.map(k=>m[k]);
-  const det=it.trafficSourcesDetailed||{},src=it.trafficSources||{},tv=it.totalVisits||vis[vis.length-1]||0;
-  const so=det.SearchOrganic||0,sp=det.SearchPaid||0;
+  const m=it.estimatedMonthlyVisits;
+  if(it.status==="no_data"||it.dataAvailable===false||!m||!Object.keys(m).length)throw new Error("Is domain ka Similarweb par data nahi hai (shayad bohat chhoti site). Aisi sites ka data koi bahar wala tool nahi de sakta.");
+  const keys=Object.keys(m).sort(),vis=keys.map(k=>m[k]);
+  const S=it.trafficSourcesDetailed||it.trafficSources||{};
+  const so=S.SearchOrganic!==undefined?S.SearchOrganic:(S.Search||0),sp=S.SearchPaid||0;
+  const sum=(a,b,c)=>S[a]!==undefined?(S[a]+(S[b]||0)):(S[c]||0);
+  const src={Direct:S.Direct||0,Search:sum("SearchOrganic","SearchPaid","Search"),Social:sum("SocialOrganic","SocialPaid","Social"),Referrals:S.Referrals||0,Mail:S.Mail||0,"AI chatbots":S.GenAi||0,Ads:sum("DisplayAds","Affiliate","Paid Referrals")};
+  const tv=+it.totalVisits||+it.visits||vis[vis.length-1]||0;
+  const bounce=it.bounceRatePct!=null?+it.bounceRatePct:(+it.bounceRate||0)*100;
+  const ppv=+(it.pagesPerVisitNum!=null?it.pagesPerVisitNum:it.pagesPerVisit)||0;
+  const secs=+(it.avgVisitDurationSec!=null?it.avgVisitDurationSec:it.timeOnSite)||0;
+  const tc=(it.topCountries||(it.topCountryShares||[]).map(c=>({countryCode:c.CountryCode,share:c.Value})));
+  const vol={};(it.keywordVolumes||[]).forEach(k=>vol[k.name]=k.volume);
+  const kws=(it.topKeywords||[]).map(k=>({name:k.name,volume:k.volume!=null?k.volume:(vol[k.name]||0),cpc:k.cpc}));
+  const cs=tc.reduce((a,c)=>a+c.share,0);
   const ch=vis.length>1&&vis[vis.length-2]?Math.round((vis[vis.length-1]/vis[vis.length-2]-1)*100):null;
-  const kws=it.topKeywords||[],tc=it.topCountries||[],cs=tc.reduce((a,c)=>a+c.share,0);
   const g=it.globalRank?"#"+it.globalRank.toLocaleString():"-";
   const d={domain,visits:vis,organic:vis.map(v=>Math.round(v*so)),end:tv,labels:keys.map(k=>MONTHS[+k.slice(5,7)-1]),demo:false};
-  d.kpis=[["👥","Total Visits",K(tv),ch,"k0","#2563eb"],["📈","Organic Traffic",K(Math.round(tv*so)),null,"k1","#16a34a"],["↩️","Bounce Rate",(it.bounceRatePct||0).toFixed(0)+"%",null,"k2","#a21caf"],["⭐","Top Keywords",kws.length,null,"k3","#f59e0b"],["🏆","Global Rank",g,null,"k4","#2563eb"]];
-  d.ins=[["👥","Total Website Traffic",K(tv),ch,"#2563eb"],["🔍","Organic Traffic",K(Math.round(tv*so)),null,"#16a34a"],["⏱️","Avg Visit Duration",dur(it.avgVisitDurationSec),null,"#d946ef"],["📄","Pages per Visit",(it.pagesPerVisitNum||0).toFixed(1),null,"#f59e0b"],["🏆","Global Rank",g,null,"#2563eb"]];
+  d.kpis=[["👥","Total Visits",K(tv),ch,"k0","#2563eb"],["📈","Organic Traffic",K(Math.round(tv*so)),null,"k1","#16a34a"],["↩️","Bounce Rate",bounce.toFixed(0)+"%",null,"k2","#a21caf"],["⭐","Top Keywords",kws.length,null,"k3","#f59e0b"],["🏆","Global Rank",g,null,"k4","#2563eb"]];
+  d.ins=[["👥","Total Website Traffic",K(tv),ch,"#2563eb"],["🔍","Organic Traffic",K(Math.round(tv*so)),null,"#16a34a"],["⏱️","Avg Visit Duration",dur(secs),null,"#d946ef"],["📄","Pages per Visit",ppv.toFixed(1),null,"#f59e0b"],["🏆","Global Rank",g,null,"#2563eb"]];
   const dir=pc(src.Direct),sea=pc(src.Search),oth=Math.max(0,100-dir-sea),org=pc(so),paid=pc(sp);
   d.donuts=[["Traffic Sources",sea+"%","Search",[["Search",sea,"#2563eb"],["Direct",dir,"#f59e0b"],["Other",oth,"#d946ef"]]],["Search Traffic",org+"%","Organic",[["Organic",org,"#10b981"],["Paid",paid,"#f59e0b"],["Other",Math.max(0,100-org-paid),"#d1d5db"]]]];
-  d.pt={title:"Engagement",head:["Metric","Value",""],rows:[["Bounce rate",(it.bounceRatePct||0).toFixed(1)+"%"],["Pages / visit",(it.pagesPerVisitNum||0).toFixed(1)],["Avg visit time",dur(it.avgVisitDurationSec)],["Category rank",it.categoryRank||"-"],["Country rank",it.countryRank?(it.countryRank.CountryCode+" #"+it.countryRank.Rank):"-"]]};
+  d.pt={title:"Engagement",head:["Metric","Value",""],rows:[["Bounce rate",bounce.toFixed(1)+"%"],["Pages / visit",ppv.toFixed(1)],["Avg visit time",dur(secs)],["Category rank",it.categoryRank||"-"],["Country rank",it.countryRank?(it.countryRank.CountryCode+" #"+it.countryRank.Rank):"-"]]};
   d.kt={head:"CPC",rows:kws.map(k=>[k.name,K(k.volume||0),"$"+(+k.cpc||0).toFixed(2),""])};
   d.cl=tc.map(c=>[(RN&&RN.of(c.countryCode))||c.countryCode,(c.share*100).toFixed(1),FLAG(c.countryCode)]).concat(cs<1?[["Others",((1-cs)*100).toFixed(1),"🌍"]]:[]);
   d.al={title:"Traffic Channels",rows:Object.entries(src).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]).map(e=>[e[0],pc(e[1])+"%"])};
