@@ -54,11 +54,81 @@ async function searchEstimate(domain, token) {
   }));
 }
 
+// ---- Google Analytics (your own sites): real data instead of estimates ----
+const crypto = require("crypto");
+const CHANNELS = { "Direct": "Direct", "Organic Search": "SearchOrganic", "Paid Search": "SearchPaid",
+  "Organic Social": "SocialOrganic", "Paid Social": "SocialPaid", "Referral": "Referrals", "Email": "Mail",
+  "AI Assistant": "GenAi", "Display": "DisplayAds", "Affiliates": "Affiliate" };
+
+function gaProperty(domain) {
+  for (const pair of (process.env.GA_PROPERTIES || "").split(",")) {
+    const [d, id] = pair.split("=").map(x => (x || "").trim().toLowerCase());
+    if (d.replace(/^www\./, "") === domain && id) return id;
+  }
+  return null;
+}
+
+async function googleToken() {
+  const key = JSON.parse(process.env.GA_SERVICE_ACCOUNT);
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const body = b64({ alg: "RS256", typ: "JWT" }) + "." + b64({ iss: key.client_email,
+    scope: "https://www.googleapis.com/auth/analytics.readonly",
+    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 });
+  const sig = crypto.createSign("RSA-SHA256").update(body).sign(key.private_key, "base64url");
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST",
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: body + "." + sig }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error("Google login: " + (j.error_description || j.error));
+  return j.access_token;
+}
+
+async function gaData(domain, id) {
+  const token = await googleToken();
+  const report = (dimension, metrics, startDate, extra) => Object.assign({
+    dateRanges: [{ startDate, endDate: "yesterday" }],
+    metrics: metrics.map(name => ({ name })),
+    dimensions: dimension ? [{ name: dimension }] : [] }, extra);
+  const r = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${id}:batchRunReports`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ requests: [
+      report("yearMonth", ["sessions"], "365daysAgo"),
+      report(null, ["sessions", "bounceRate", "screenPageViewsPerSession", "averageSessionDuration"], "30daysAgo"),
+      report("sessionDefaultChannelGroup", ["sessions"], "30daysAgo"),
+      report("countryId", ["sessions"], "30daysAgo", { orderBys: [{ metric: { metricName: "sessions" }, desc: true }], limit: 5 })
+    ] }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error((j.error && j.error.message) || "Analytics " + r.status);
+  const [months, totals, channels, countries] = j.reports.map(x => (x.rows || []).map(row => ({
+    d: row.dimensionValues && row.dimensionValues[0].value, m: row.metricValues.map(v => Number(v.value)) })));
+  if (!totals[0] || !totals[0].m[0]) throw new Error("Analytics mein pichhle 30 din ka koi data nahi");
+  const [sessions, bounce, pages, seconds] = totals[0].m;
+  // The unfinished current month is left out when complete months exist.
+  const current = new Date().toISOString().slice(0, 7).replace("-", "");
+  months.sort((a, b) => a.d.localeCompare(b.d));
+  const full = months.filter(x => x.d < current);
+  const monthly = {};
+  for (const x of full.length ? full : months) monthly[`${x.d.slice(0, 4)}-${x.d.slice(4)}-01`] = x.m[0];
+  const sources = {};
+  for (const c of channels) if (CHANNELS[c.d]) sources[CHANNELS[c.d]] = c.m[0] / sessions;
+  return { _source: "google-analytics", domain, dataAvailable: true, visits: sessions, bounceRate: bounce,
+    pagesPerVisit: pages, timeOnSite: seconds, estimatedMonthlyVisits: monthly, trafficSources: sources,
+    topCountryShares: countries.filter(c => c.d.length === 2).map(c => ({ CountryCode: c.d, Value: c.m[0] / sessions })) };
+}
+
 module.exports = async (req, res) => {
   const domain = String(req.query.domain || "").trim().toLowerCase()
     .replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
   if (!/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/.test(domain))
     return res.status(400).json({ error: "Sahi domain likhein, jaise example.com" });
+
+  const gaId = gaProperty(domain);
+  if (gaId) {
+    res.setHeader("Cache-Control", "private, no-store");
+    if (!process.env.DASH_PASSWORD) return res.status(503).json({ error: "Pehle Vercel mein DASH_PASSWORD set karein" });
+    try { return res.status(200).json(await gaData(domain, gaId)); }
+    catch (e) { return res.status(502).json({ error: "Google Analytics: " + e.message }); }
+  }
 
   const token = process.env.APIFY_TOKEN;
   if (!token) return res.status(503).json({ code: "NO_TOKEN", error: "APIFY_TOKEN set nahi hai" });
