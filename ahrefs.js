@@ -40,6 +40,10 @@ window.fromApify = function (j, v) {
   const ct = (j.countryTraffic || []);
   const cl = ct.map(c => [cname(c.country), n(c.sharePercent), FLAG(c.country)]);
   const cItems = ct.slice(0, 5).map((c, i) => [cname(c.country), n(c.sharePercent), COL[i % COL.length]]);
+  // Small sites: Ahrefs gives only the visitors' top countries (no shares). Show them in rank order.
+  const tv = (j.topVisitorCountries || []).filter(Boolean);
+  const rankOnly = !cl.length && tv.length > 0;
+  if (rankOnly) tv.slice(0, 5).forEach((c, i) => cl.push([cname(c) + "  (#" + (i + 1) + ")", 0, FLAG(c)]));
 
   // Key insights
   const sign = x => (x >= 0 ? "+" : "−") + K(Math.abs(x));
@@ -47,7 +51,8 @@ window.fromApify = function (j, v) {
   if (j.visitsChange != null) ins.push(["📈", "Visits vs last month", sign(n(j.visitsChange))]);
   if (j.organicTrafficChange != null) ins.push(["🌱", "Organic vs last month", sign(n(j.organicTrafficChange))]);
   if (chItems.length) ins.push(["🏆", "Top channel", chItems[0][0] + " " + chItems[0][1] + "%"]);
-  if (cl.length) ins.push(["🌐", "Top organic country", cl[0][0] + " " + cl[0][1] + "%"]);
+  if (ct.length) ins.push(["🌐", "Top organic country", cl[0][0] + " " + cl[0][1] + "%"]);
+  else if (rankOnly) ins.push(["🌐", "Top visitor country", cl[0][0].replace(/\s+\(#1\)$/, "")]);
   if (!ins.length) ins.push(["ℹ️", "Ahrefs ke paas is site ka zyada data nahi", "—"]);
 
   // Keywords
@@ -59,7 +64,7 @@ window.fromApify = function (j, v) {
     ? { title: "Competitors (organic)", rows: comp.map(c => [c.domain, K(Math.round(n(c.organicTraffic)))]) }
     : { title: "Traffic Channels", rows: chn.map(c => [String(c.channel).replace(/^./, x => x.toUpperCase()), K(Math.round(n(c.visits)))]) };
 
-  note('Ahrefs ka andaza (Apify) "' + v + '"' + (j.dataMonth ? ", " + j.dataMonth : "") + ". Ye site ke asli Analytics visits nahi, andaza hai." + (j._fillError ? " Keywords/countries nahi aaye (Google estimate fail: " + j._fillError + ")." : "") + (j._enriched ? " Organic = Ahrefs ke Search channel ka hissa. Keywords aur mulk Google search ka andaza hain (" + j._enriched + ")." : ""));
+  note('Ahrefs ka andaza (Apify) "' + v + '"' + (j.dataMonth ? ", " + j.dataMonth : "") + ". Ye site ke asli Analytics visits nahi, andaza hai." + (rankOnly ? " Top Countries Ahrefs ke visitors ke top mulk hain (sirf tarteeb, % nahi)." : "") + (j._enriched ? " Organic = Ahrefs ke Search channel ka hissa. Keywords aur mulk Google search ka andaza hain (" + j._enriched + ")." : ""));
 
   return {
     visits: hist.map(h => h.v),
