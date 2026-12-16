@@ -2,18 +2,18 @@
 // Needs env var APIFY_TOKEN (Vercel > Project > Settings > Environment Variables)
 // Tries several Apify Similarweb actors one after another until one returns data.
 const ACTORS = [
-  "lagenuina_agency~similarweb-scraper",
   "meka.im~similarweb-scraper",
+  "lagenuina_agency~similarweb-scraper",
   "verbatim-labs~similarweb-traffic"
 ];
 
 async function runActor(actor, domain, token) {
   const r = await fetch(
-    `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?timeout=15`,
+    `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?timeout=25`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ domains: [domain], maxItems: 1 })
+      body: JSON.stringify({ domains: [domain], maxItems: 1, maxDomains: 1 })
     }
   );
   const text = await r.text();
@@ -41,6 +41,7 @@ module.exports = async (req, res) => {
   for (const actor of ACTORS) {
     try {
       const item = await runActor(actor, domain, token);
+      item._actor = actor;
       // Cache 24h on Vercel's edge so repeated lookups do not use Apify credit
       res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
       return res.status(200).json(item);
