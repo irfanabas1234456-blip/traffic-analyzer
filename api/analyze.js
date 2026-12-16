@@ -10,6 +10,34 @@ function rootOf(host) {
   return p.slice(-2).join(".");
 }
 
+// Both actors run together; the first one that has data wins.
+const SOURCES = [
+  { actor: ACTOR, input: d => ({ targets: [d] }),
+    map: x => x && (x.visits != null || x.organicTraffic != null) ? x : null },
+  { actor: "piotrv1001~ahrefs-traffic-scraper", input: d => ({ domains: [d], maxItems: 1, country: "us" }),
+    map: x => x && x.organicTrafficMonthly != null ? {
+      organicTraffic: x.organicTrafficMonthly,
+      trafficValueUsd: x.trafficValueUsdMonthly,
+      trafficHistory12Months: x.trafficHistory || [],
+      topVisitorCountries: (x.topCountries || []).map(c => ({ country: c.country, share: c.sharePercent })),
+      topKeywords: x.topKeywords || []
+    } : null }
+];
+
+async function ask(source, domain, token) {
+  const name = source.actor.split("~")[0];
+  const r = await fetch(`https://api.apify.com/v2/acts/${source.actor}/run-sync-get-dataset-items?timeout=50`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(source.input(domain))
+  });
+  const raw = await r.text();
+  if (!r.ok) throw new Error(`${name}: Apify ${r.status} ${raw.slice(0, 150)}`);
+  const item = source.map(JSON.parse(raw)[0]);
+  if (!item) throw new Error(`${name}: ${raw.slice(0, 200)}`);
+  return item;
+}
+
 module.exports = async (req, res) => {
   const host = String(req.query.domain || "").trim().toLowerCase()
     .replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
@@ -17,26 +45,12 @@ module.exports = async (req, res) => {
   const token = process.env.APIFY_TOKEN;
   if (!token) return res.status(503).json({ code: "NO_TOKEN", error: "APIFY_TOKEN set nahi hai" });
   const domain = rootOf(host);
-  const t0 = Date.now();
   try {
-    let item, raw = "";
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt && Date.now() - t0 > 20000) break; // no time left for a retry
-      const r = await fetch(`https://api.apify.com/v2/acts/${ACTOR}/run-sync-get-dataset-items?timeout=${attempt ? 30 : 55}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ targets: [domain] })
-      });
-      raw = await r.text();
-      if (!r.ok) return res.status(502).json({ error: `Apify ${r.status}: ${raw.slice(0, 200)}` });
-      item = JSON.parse(raw)[0];
-      if (item && (item.visits != null || item.organicTraffic != null)) {
-        res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
-        return res.status(200).json({ _source: "ahrefs", domain, item });
-      }
-    }
-    return res.status(422).json({ error: `${domain} ka traffic data actor se nahi mila. Actor ka jawab: ${raw.slice(0, 400)}` });
+    const item = await Promise.any(SOURCES.map(s => ask(s, domain, token)));
+    res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
+    return res.status(200).json({ _source: "ahrefs", domain, item });
   } catch (e) {
-    return res.status(502).json({ error: e.message });
+    const why = (e.errors || [e]).map(x => x.message).join(" | ");
+    return res.status(422).json({ error: `${domain} ka traffic data nahi mila. ${why}` });
   }
 };
