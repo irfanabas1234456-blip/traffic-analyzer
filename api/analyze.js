@@ -52,6 +52,38 @@ function firstWithData(promises) {
   });
 }
 
+// Small sites: Ahrefs live check gives visits only. Fill DR / organic / keywords from the
+// sian.agency actor (Google-search based estimate, per market). Costs ~$0.04 per market.
+const SEARCH_ACTOR = "sian.agency~similarweb-website-traffic-scraper";
+async function searchFill(domain, token) {
+  const markets = (process.env.SEARCH_MARKETS || "US,GB,IN,PK").split(",").map(x => x.trim()).filter(Boolean);
+  const rows = await Promise.all(markets.map(async market => {
+    try {
+      const r = await fetch(`https://api.apify.com/v2/acts/${SEARCH_ACTOR}/run-sync-get-dataset-items?timeout=60`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ operation: "trafficEstimates", domain, market })
+      });
+      if (!r.ok) return null;
+      const items = JSON.parse(await r.text());
+      const it = Array.isArray(items) ? items[0] : null;
+      return it ? { market, organic: Number(it.organicMonthlyVisits) || 0, kw: Number(it.organicKeywordCount) || 0, da: it.domainAuthority != null ? Number(it.domainAuthority) : null } : null;
+    } catch (e) { return null; }
+  }));
+  const ok = rows.filter(Boolean);
+  if (!ok.length) return null;
+  const organic = ok.reduce((t, m) => t + m.organic, 0);
+  const da = ok.map(m => m.da).filter(x => x != null && isFinite(x));
+  return {
+    organicTraffic: organic,
+    organicKeywords: Math.max(0, ...ok.map(m => m.kw)),
+    domainRating: da.length ? Math.max(...da) : null,
+    countryTraffic: ok.filter(m => m.organic > 0).sort((a, b) => b.organic - a.organic)
+      .map(m => ({ country: m.market, organicTraffic: m.organic, sharePercent: organic ? +(m.organic / organic * 100).toFixed(1) : 0 })),
+    _enriched: ok.map(m => m.market).join(",")
+  };
+}
+
 // Convert the Ahrefs actor's answer into the Similarweb-style shape the dashboard reads.
 function toDashboard(domain, a) {
   const num = v => (typeof v === "number" && isFinite(v) ? v : 0);
@@ -103,6 +135,16 @@ module.exports = async (req, res) => {
   if (!result.ok) {
     const detail = ACTORS.map((a, i) => a.split("~")[0] + ": " + result.fails[i]).join(" | ");
     return res.status(502).json({ error: `${domain} ka traffic data nahi mila. ${detail}` });
+  }
+  const it = result.it;
+  if (!(Number(it.domainRating) > 0) || !(Number(it.organicTraffic) > 0)) {
+    const fill = await searchFill(domain, token);
+    if (fill) {
+      if (!(Number(it.organicTraffic) > 0)) { it.organicTraffic = fill.organicTraffic; it.countryTraffic = fill.countryTraffic; }
+      if (!(Number(it.organicKeywords) > 0)) it.organicKeywords = fill.organicKeywords;
+      if (!(Number(it.domainRating) > 0) && fill.domainRating != null) it.domainRating = fill.domainRating;
+      it._enriched = fill._enriched;
+    }
   }
   if (req.query.raw) {
     // Debug: /api/analyze?domain=x.com&raw=1 shows exactly what the actor returned (no cache).
