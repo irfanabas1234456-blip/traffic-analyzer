@@ -87,6 +87,7 @@ ol{padding:6px 14px 10px 30px}ol li{padding:7px 0;border-top:1px solid var(--lin
     </div>
   </div>
 
+  <p class="note" id="note" style="padding:0 4px 10px;font-weight:600"></p>
   <div class="kpis" id="kpis"></div>
 
   <div class="grid">
@@ -117,7 +118,7 @@ ol{padding:6px 14px 10px 30px}ol li{padding:7px 0;border-top:1px solid var(--lin
       <div class="card" id="art"><div class="hd"><span>📄 <span id="ta">Top Articles</span></span> <a>View All</a></div><ol id="al"></ol></div>
     </div>
   </div>
-  <p class="note" id="note"></p>
+  
 </main>
 
 <script>
@@ -216,7 +217,16 @@ function fromApify(it,domain){
 }
 const chg=c=>c==null?"":`<em style="color:${c<0?"#dc2626":"var(--up)"}">${c<0?"↓":"↑"} ${Math.abs(c)}%</em>`;
 const chs=c=>c==null?"":`<small style="color:${c<0?"#dc2626":"var(--up)"};font-weight:700">${c<0?"↓":"↑"} ${Math.abs(c)}%</small>`;
+function blankShape(){return{blank:true,visits:[],labels:[],end:0,kpis:[["👥","Total Visits","—",null,"k0"],["📈","Organic Traffic","—",null,"k1"],["↩️","Bounce Rate","—",null,"k2"],["⭐","Top Keywords","—",null,"k3"],["🏆","Global Rank","—",null,"k4"]]}}
+function renderBlank(){
+  $("#kpis").innerHTML=D.kpis.map(c=>`<div class="kpi ${c[4]}"><div style="display:flex;gap:10px;align-items:center"><span style="font-size:34px">${c[0]}</span><div><b>${c[2]}</b><span>${c[1]}</span></div></div></div>`).join("");
+  const t=(w,h)=>`<text x="${w/2}" y="${h/2}" text-anchor="middle" fill="#9ca3af" font-size="15" font-weight="600">Domain likh kar Analyze dabayein</text>`;
+  $("#main").innerHTML=t(800,280);$("#mini").innerHTML=t(300,120);
+  ["#pt","#kt","#cl","#ins","#d1","#d2","#al"].forEach(x=>$(x).innerHTML="");
+  $("#hv").textContent="—";$("#hg").innerHTML="";
+}
 function render(){
+  if(D.blank)return renderBlank();
   const d=D,n=Math.min(range,d.visits.length),vis=d.visits.slice(-n),org=d.organic.slice(-n),lab=d.labels.slice(-n);
   $("#kpis").innerHTML=d.kpis.map(c=>`<div class="kpi ${c[4]}"><div style="display:flex;gap:10px;align-items:center"><span style="font-size:34px">${c[0]}</span><div><b>${c[2]}</b><span>${c[1]}</span>${chg(c[3])}</div></div>${bars(c[5],d.visits.slice(-6).map((v,i)=>v*(0.8+i*0.05)))}</div>`).join("");
   line($("#main"),[vis,org],["#dc2626","#f59e0b"],800,280,{l:44,r:20,t:30,b:28},{axes:1,labels:lab,badge:1});
@@ -227,29 +237,32 @@ function render(){
   line($("#mini"),[d.visits],["#dc2626"],300,120,{l:6,r:6,t:8,b:8},{});
   $("#hv").textContent=K(d.end);$("#hg").innerHTML=chg(d.kpis[0][3]);
   $("#ins").innerHTML=d.ins.map(i=>`<div class="ins"><span class="ic">${i[0]}</span><div><span>${i[1]}</span><b>${i[2]}</b> ${chs(i[3])}</div>${bars(i[4],d.visits.slice(-5).map((v,k)=>v*(1+k*.1)))}</div>`).join("");
-  $("#kth").textContent=d.kt.head;
   $("#kt").innerHTML=`<tr><th>Keyword</th><th class="r">Search Volume</th><th class="r" id="kth">${d.kt.head}</th></tr>`+d.kt.rows.map(k=>`<tr><td>${k[0]}</td><td class="r">${k[1]}</td><td class="r"><b class="up">${k[2]}</b> ${k[3]}</td></tr>`).join("");
   $("#ta").textContent=d.al.title;
   $("#al").innerHTML=d.al.rows.map(a=>`<li>${a[0]}<b>${a[1]}</b></li>`).join("");
 }
-const note=t=>$("#note").textContent=t;
+const note=t=>{const e=$("#note");e.textContent=t;e.style.color=/^Error/.test(t)?"#dc2626":"var(--mute)"};
+window.addEventListener("error",e=>note("Error: "+e.message));
 async function load(v){
-  note("Data load ho raha hai...");
+  const b=$("#f button");b.disabled=true;b.textContent="⏳ Check ho raha hai...";
+  note("Data aa raha hai, thora intezar karein (pehli baar 5-15 second lag sakte hain)...");
   try{
     const r=await fetch("/api/analyze?domain="+encodeURIComponent(v));
     const j=await r.json().catch(()=>({}));
     if(r.ok){D=fromApify(j,v);render();note(`Asli estimates (Similarweb via Apify) for "${v}"${D.snap?", mahina "+D.snap:""}. Ye estimates hain, Google Analytics ke asal numbers nahi.`);return}
-    if(r.status===404||j.code==="NO_TOKEN"){D=demoShape(generate(v));render();note(`Demo data for "${v}". Asli data ke liye Vercel mein APIFY_TOKEN lagayein.`);return}
-    note("Error: "+(j.error||r.status));
+    if(r.status===404)note("Error: backend (/api/analyze) nahi mila. GitHub mein api/analyze.js check karein.");
+    else if(j.code==="NO_TOKEN")note("Error: Vercel mein APIFY_TOKEN set nahi hai.");
+    else note("Error: "+(j.error||r.status)+(j.tried?" ("+j.tried.join(" | ")+")":""));
   }catch(e){note("Error: "+e.message)}
+  finally{b.disabled=false;b.textContent="🔍 Analyze"}
 }
 $("#f").onsubmit=e=>{e.preventDefault();const v=$("#dom").value.trim().replace(/^https?:\/\//,"").replace(/^www\./,"").replace(/\/.*$/,"").toLowerCase();if(!v){note("Pehle domain likhein.");return}load(v)};
 const setRange=m=>{range=m;document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",+b.dataset.m===m));$("#rng").value=m;render()};
 $("#tabs").onclick=e=>{if(e.target.tagName==="BUTTON")setRange(+e.target.dataset.m)};
 $("#rng").onchange=e=>setRange(+e.target.value);
 document.querySelectorAll("nav a").forEach(a=>a.addEventListener("click",()=>{document.querySelectorAll("nav a").forEach(x=>x.classList.remove("on"));a.classList.add("on")}));
-D=demoShape(generate("example.com"));render();
-note('Demo data dikh raha hai. Kisi domain ka asli data dekhne ke liye domain likh kar "Analyze" dabayein.');
+D=blankShape();render();
+note("Domain likh kar Analyze dabayein. Is dashboard mein koi pehle se likha hua data nahi hota.");
 </script>
 </body>
 </html>
