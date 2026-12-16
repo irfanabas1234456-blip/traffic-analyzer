@@ -67,7 +67,7 @@ async function searchFill(domain, token) {
       if (!r.ok) return null;
       const items = JSON.parse(await r.text());
       const it = Array.isArray(items) ? items[0] : null;
-      return it ? { market, organic: Number(it.organicMonthlyVisits) || 0, kw: Number(it.organicKeywordCount) || 0, da: it.domainAuthority != null ? Number(it.domainAuthority) : null } : null;
+      return it ? { market, total: Number(it.totalMonthlyVisits) || 0, organic: Number(it.organicMonthlyVisits) || 0, kw: Number(it.organicKeywordCount) || 0, da: it.domainAuthority != null ? Number(it.domainAuthority) : null } : null;
     } catch (e) { return null; }
   }));
   const ok = rows.filter(Boolean);
@@ -75,6 +75,7 @@ async function searchFill(domain, token) {
   const organic = ok.reduce((t, m) => t + m.organic, 0);
   const da = ok.map(m => m.da).filter(x => x != null && isFinite(x));
   return {
+    totalVisits: ok.reduce((t, m) => t + (m.total || m.organic), 0),
     organicTraffic: organic,
     organicKeywords: Math.max(0, ...ok.map(m => m.kw)),
     domainRating: da.length ? Math.max(...da) : null,
@@ -82,6 +83,22 @@ async function searchFill(domain, token) {
       .map(m => ({ country: m.market, organicTraffic: m.organic, sharePercent: organic ? +(m.organic / organic * 100).toFixed(1) : 0 })),
     _enriched: ok.map(m => m.market).join(",")
   };
+}
+
+// Ahrefs Domain Rating (cheap and fast: ~$0.0005 per domain).
+const DR_ACTOR = "datascraperes~bulk-domain-rating-checker";
+async function callDR(domain, token) {
+  try {
+    const r = await fetch(`https://api.apify.com/v2/acts/${DR_ACTOR}/run-sync-get-dataset-items?timeout=60`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ targets: [domain] })
+    });
+    if (!r.ok) return null;
+    const items = JSON.parse(await r.text());
+    const v = Array.isArray(items) && items[0] ? Number(items[0].domainRating) : NaN;
+    return isFinite(v) ? v : null;
+  } catch (e) { return null; }
 }
 
 // Convert the Ahrefs actor's answer into the Similarweb-style shape the dashboard reads.
@@ -131,27 +148,47 @@ module.exports = async (req, res) => {
   const token = process.env.APIFY_TOKEN;
   if (!token) return res.status(503).json({ code: "NO_TOKEN", error: "APIFY_TOKEN set nahi hai" });
 
+  // FAST mode (~10s): DR + Google-search estimate, shown first while the full Ahrefs check runs.
+  if (req.query.fast) {
+    const [dr, fill] = await Promise.all([callDR(domain, token), searchFill(domain, token)]);
+    if (!fill && dr == null) return res.status(502).json({ error: "fast data nahi mila" });
+    res.setHeader("Cache-Control", "s-maxage=3600");
+    return res.status(200).json(Object.assign({ domain, _source: "fast", _fast: true, _enriched: fill ? fill._enriched : "" },
+      fill ? { visits: fill.totalVisits, organicTraffic: fill.organicTraffic, organicKeywords: fill.organicKeywords, countryTraffic: fill.countryTraffic } : {},
+      { domainRating: dr != null ? dr : fill ? fill.domainRating : null }));
+  }
+
+  const drP = callDR(domain, token);
   const result = await firstWithData(ACTORS.map(a => callActor(a, domain, token)));
   if (!result.ok) {
     const detail = ACTORS.map((a, i) => a.split("~")[0] + ": " + result.fails[i]).join(" | ");
     return res.status(502).json({ error: `${domain} ka traffic data nahi mila. ${detail}` });
   }
   const it = result.it;
-  if (!(Number(it.domainRating) > 0) || !(Number(it.organicTraffic) > 0)) {
+
+  // Fill what the Ahrefs live check leaves empty for small sites.
+  if (!(Number(it.domainRating) > 0)) { const dr = await drP; if (dr != null) it.domainRating = dr; }
+  if (!(Number(it.organicKeywords) > 0) || !(it.countryTraffic || []).length) {
     const fill = await searchFill(domain, token);
     if (fill) {
-      if (!(Number(it.organicTraffic) > 0)) { it.organicTraffic = fill.organicTraffic; it.countryTraffic = fill.countryTraffic; }
       if (!(Number(it.organicKeywords) > 0)) it.organicKeywords = fill.organicKeywords;
+      if (!(it.countryTraffic || []).length) it.countryTraffic = fill.countryTraffic;
       if (!(Number(it.domainRating) > 0) && fill.domainRating != null) it.domainRating = fill.domainRating;
+      if (!(Number(it.organicTraffic) > 0)) it.organicTraffic = fill.organicTraffic;
       it._enriched = fill._enriched;
     }
   }
-  if (req.query.raw) {
-    // Debug: /api/analyze?domain=x.com&raw=1 shows exactly what the actor returned (no cache).
-    res.setHeader("Cache-Control", "no-store");
-    return res.status(200).json({ _actor: ACTORS[result.i], raw: result.it });
+  // Real organic = the "search" channel of the Ahrefs live check.
+  if (!(Number(it.organicTraffic) > 0) || it._enriched) {
+    const sc = (it.trafficChannels || []).find(c => String(c.channel).toLowerCase() === "search");
+    if (sc && Number(sc.visits) > 0) it.organicTraffic = Math.round(Number(sc.visits));
   }
-  const out = Object.assign(toDashboard(domain, result.it), { _source: "ahrefs", _actor: ACTORS[result.i] });
+
+  if (req.query.raw) {
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(200).json({ _actor: ACTORS[result.i], raw: it });
+  }
+  const out = Object.assign(toDashboard(domain, it), { _source: "ahrefs", _actor: ACTORS[result.i] });
   res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
   return res.status(200).json(out);
 };
