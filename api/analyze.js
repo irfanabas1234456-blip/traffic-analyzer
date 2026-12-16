@@ -48,12 +48,8 @@ function hasData(it) {
 // One search-actor call for one market. An empty answer is tried once more (it is often a
 // slow or busy moment, not a real "no data").
 async function sianOne(domain, market, token) {
-  for (let i = 0; i < 2; i++) {
-    const items = await apify(SEARCH_ACTOR, { operation: "trafficEstimates", domain, market }, SEARCH_TIMEOUT, token);
-    if (items[0]) return items[0];
-    await sleep(2000);
-  }
-  return null;
+  const items = await apify(SEARCH_ACTOR, { operation: "trafficEstimates", domain, market }, SEARCH_TIMEOUT, token);
+  return items[0] || null;
 }
 
 // If the actor's answer already contains a keyword list, use it (any common field name).
@@ -114,12 +110,11 @@ async function searchFill(domain, token, marketsOverride) {
     } catch (e) { errs.push(market + ": " + String(e.message).slice(0, 110)); return null; }
   }));
   const ok = rows.filter(Boolean);
+  if (!ok.length) return { _failed: true, errors: errs.length ? errs : ["actor ne khali jawab diya"] };
   // Keywords: try the best market first, then the others.
   const order = ok.slice().sort((a, b) => b.organic - a.organic).map(m => m.market);
   const kwTry = order.concat(markets.filter(m => !order.includes(m)));
   const kwRes = await fetchKeywords(domain, kwTry, token);
-  if (!ok.length && !kwRes.list.length) return { _failed: true, errors: errs.concat(kwRes.errs) };
-  if (!ok.length) return { totalVisits: 0, organicTraffic: 0, organicKeywords: kwRes.list.length, domainRating: null, topKeywords: kwRes.list, countryTraffic: [], _enriched: kwTry[0] };
   const organic = ok.reduce((t, m) => t + m.organic, 0);
   const da = ok.map(m => m.da).filter(x => x != null && isFinite(x));
   const kwAll = kwRes.list.length ? kwRes.list : [].concat(...ok.map(m => m.kwList)).sort((a, b) => b.traffic - a.traffic).slice(0, 10);
@@ -269,7 +264,8 @@ module.exports = async (req, res) => {
   } catch (e) {
     return res.status(502).json({ error: `${domain} ka traffic data nahi mila. ${e.message}` });
   }
-  let [dr, fillRaw] = await Promise.all([drP, fillP]);
+  const within = (p, ms, fb) => Promise.race([p, new Promise(r => setTimeout(() => r(fb), ms))]);
+  let [dr, fillRaw] = await Promise.all([within(drP, 8000, null), within(fillP, 8000, { _failed: true, errors: ["search estimate der se aaya, chhoda gaya"] })]);
   // Search estimate failed for the default markets: retry with the site's own top visitor countries.
   if (fillRaw && fillRaw._failed && Array.isArray(it.topVisitorCountries) && it.topVisitorCountries.length) {
     const own = cleanMarkets(it.topVisitorCountries).filter(m => !(process.env.SEARCH_MARKETS || "US,GB").includes(m)).slice(0, 2);
