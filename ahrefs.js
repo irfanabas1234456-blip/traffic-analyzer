@@ -79,7 +79,9 @@ window.fromApify = function (j, v) {
 window.load = async function (v) {
   const b = $("#f button"); b.disabled = true; b.textContent = "⏳ Check ho raha hai...";
   note("Jaldi wala andaza aa raha hai, poora Ahrefs data 1 minute tak lagta hai...");
-  const get = u => fetch(u).then(async r => ({ ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) }));
+  let cid = "";
+  try { cid = localStorage.getItem("ta_cid") || ""; if (!cid) { cid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem("ta_cid", cid); } } catch (e) {}
+  const get = u => fetch(u, { headers: { "X-Client-Id": cid } }).then(async r => ({ ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) }));
   const q = "/api/analyze?domain=" + encodeURIComponent(v);
   try {
     const full = get(q);
