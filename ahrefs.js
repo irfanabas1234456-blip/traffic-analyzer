@@ -59,7 +59,7 @@ window.fromApify = function (j, v) {
     ? { title: "Competitors (organic)", rows: comp.map(c => [c.domain, K(Math.round(n(c.organicTraffic)))]) }
     : { title: "Traffic Channels", rows: chn.map(c => [String(c.channel).replace(/^./, x => x.toUpperCase()), K(Math.round(n(c.visits)))]) };
 
-  note('Ahrefs ka andaza (Apify) "' + v + '"' + (j.dataMonth ? ", " + j.dataMonth : "") + ". Ye site ke asli Analytics visits nahi, andaza hai.");
+  note('Ahrefs ka andaza (Apify) "' + v + '"' + (j.dataMonth ? ", " + j.dataMonth : "") + ". Ye site ke asli Analytics visits nahi, andaza hai." + (j._enriched ? " DR, organic aur keywords Google search ka andaza hain (" + j._enriched + ")." : ""));
 
   return {
     visits: hist.map(h => h.v),
