@@ -6,7 +6,7 @@
 <title>Traffic Analyzer</title>
 <link rel="icon" href="icon.png">
 <style>
-:root{--red:#c8141b;--ink:#1c1c1e;--mute:#6b7280;--line:#e5e7eb;--up:#16a34a}
+:root{--red:#15803d;--ink:#1c1c1e;--mute:#6b7280;--line:#e5e7eb;--up:#16a34a}
 *{box-sizing:border-box;margin:0}
 body{font-family:system-ui,"Segoe UI",Roboto,Arial,sans-serif;background:#f3f4f6;color:var(--ink);display:flex;min-height:100vh;font-size:14px}
 aside{width:220px;background:#fff;padding:16px 14px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;border-right:1px solid var(--line);flex-shrink:0}
@@ -90,7 +90,7 @@ function line(svg,data,labels,w,h){
   if(!data.length){svg.innerHTML=`<text x="${w/2}" y="${h/2}" text-anchor="middle" fill="#9ca3af">${D?"Is site ki history nahi mili":"Domain likh kar Analyze dabayein"}</text>`;return}
   const max=Math.max(1,...data)*1.15,n=data.length,x=i=>30+(n>1?i*(w-60)/(n-1):(w-60)/2),y=v=>h-24-v/max*(h-50);
   const pts=data.map((v,i)=>`${x(i)},${y(v)}`).join(" ");
-  svg.innerHTML=`<polygon points="${x(0)},${y(0)} ${pts} ${x(n-1)},${y(0)}" fill="#dc2626" opacity=".13"/><polyline points="${pts}" fill="none" stroke="#dc2626" stroke-width="2"/>`+data.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#dc2626"/><text x="${x(i)}" y="${y(v)-9}" font-size="11" text-anchor="middle">${K(v)}</text><text x="${x(i)}" y="${h-6}" font-size="11" text-anchor="middle">${labels[i]||""}</text>`).join("");
+  svg.innerHTML=`<polygon points="${x(0)},${y(0)} ${pts} ${x(n-1)},${y(0)}" fill="#16a34a" opacity=".13"/><polyline points="${pts}" fill="none" stroke="#15803d" stroke-width="2"/>`+data.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#15803d"/><text x="${x(i)}" y="${y(v)-9}" font-size="11" text-anchor="middle">${K(v)}</text><text x="${x(i)}" y="${h-6}" font-size="11" text-anchor="middle">${labels[i]||""}</text>`).join("");
 }
 function donut(el,main,sub,items){
   let a=0;const g=items.map(([,v,c])=>`${c} ${a}% ${a+=v}%`).concat(`#e5e7eb ${a}% 100%`).join(",");
