@@ -52,6 +52,44 @@ function firstWithData(promises) {
   });
 }
 
+// Convert the Ahrefs actor's answer into the Similarweb-style shape the dashboard reads.
+function toDashboard(domain, a) {
+  const num = v => (typeof v === "number" && isFinite(v) ? v : 0);
+  const visits = num(a.visits);
+  const est = {};
+  (a.visitsHistory || []).forEach(h => { if (h && h.month) est[h.month + "-01"] = num(h.visits); });
+  if (!Object.keys(est).length && a.dataMonth) est[a.dataMonth + "-01"] = visits;
+
+  const map = { direct: "Direct", search: "SearchOrganic", referral: "Referrals", social: "SocialOrganic", llm: "GenAi" };
+  const ch = a.trafficChannels || [];
+  const total = ch.reduce((t, c) => t + num(c.visits), 0);
+  const sources = {};
+  if (total > 0) ch.forEach(c => {
+    const k = map[String(c.channel).toLowerCase()] || c.channel;
+    sources[k] = (sources[k] || 0) + num(c.visits) / total;
+  });
+
+  // Shares per country: Ahrefs gives them for organic search traffic only.
+  const countries = (a.countryTraffic || []).map(c => ({ CountryCode: c.country, Value: num(c.sharePercent) / 100 }));
+  const kws = a.topKeywords || [];
+
+  return Object.assign({}, a, {
+    domain,
+    title: a.siteTitle || domain,
+    description: "",
+    visits,
+    estimatedMonthlyVisits: est,
+    trafficSources: sources,
+    topCountryShares: countries,
+    topKeywords: kws.map(k => ({ name: k.keyword, esitmatedValue: num(k.traffic), cpc: null })),
+    keywordVolumes: kws.map(k => ({ name: k.keyword, volume: num(k.volume) })),
+    globalRank: a.trafficRank || null,
+    pagesPerVisit: visits && a.pageViews ? num(a.pageViews) / visits : null,
+    dataAvailable: true,
+    snapshotDate: (a.dataMonth || "") + "-01T00:00:00+00:00"
+  });
+}
+
 module.exports = async (req, res) => {
   const domain = String(req.query.domain || "").trim().toLowerCase()
     .replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
@@ -71,7 +109,9 @@ module.exports = async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     return res.status(200).json({ _actor: ACTORS[result.i], raw: result.it });
   }
-  const out = Object.assign({ domain }, result.it, { _source: "ahrefs", _actor: ACTORS[result.i] });
+  const out = Object.assign(toDashboard(domain, result.it), { _source: "ahrefs", _actor: ACTORS[result.i] });
   res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
   return res.status(200).json(out);
 };
+
+module.exports._toDashboard = toDashboard;
