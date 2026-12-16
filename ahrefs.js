@@ -1,6 +1,7 @@
 // Turns the /api/analyze answer (Ahrefs data) into what the dashboard draws.
 window.fromApify = function (j, v) {
   const n = x => (typeof x === "number" && isFinite(x) ? x : 0);
+  const R = x => Math.round(x);
   const COL = ["#dc2626", "#2563eb", "#16a34a", "#f59e0b", "#7c3aed", "#0891b2"];
   const cname = c => { try { return RN.of(String(c).toUpperCase()) || c; } catch (e) { return c; } };
   const mlabel = m => { const p = String(m).split("-"); return MONTHS[(+p[1] || 1) - 1] || m; };
@@ -55,8 +56,8 @@ window.fromApify = function (j, v) {
   // Right-hand list: competitors, else channels
   const comp = (j.competitors || []).filter(c => c && c.domain);
   const al = comp.length
-    ? { title: "Competitors (organic)", rows: comp.map(c => [c.domain, K(n(c.organicTraffic))]) }
-    : { title: "Traffic Channels", rows: chn.map(c => [String(c.channel), K(n(c.visits))]) };
+    ? { title: "Competitors (organic)", rows: comp.map(c => [c.domain, K(Math.round(n(c.organicTraffic)))]) }
+    : { title: "Traffic Channels", rows: chn.map(c => [String(c.channel).replace(/^./, x => x.toUpperCase()), K(Math.round(n(c.visits)))]) };
 
   note('Ahrefs ka andaza (Apify) "' + v + '"' + (j.dataMonth ? ", " + j.dataMonth : "") + ". Ye site ke asli Analytics visits nahi, andaza hai.");
 
