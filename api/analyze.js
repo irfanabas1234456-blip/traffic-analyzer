@@ -25,9 +25,15 @@ async function callActor(actor, domain, token) {
   return items[0];
 }
 
+// Real data = at least one number > 0 anywhere in the result (strings/dates don't count).
 function hasData(it) {
-  const s = JSON.stringify(it);
-  return /[1-9]/.test(s.replace(/"[^"]*"\s*:/g, "").replace(/[^0-9]/g, "")) || false;
+  const walk = v => {
+    if (typeof v === "number") return v > 0;
+    if (Array.isArray(v)) return v.some(walk);
+    if (v && typeof v === "object") return Object.values(v).some(walk);
+    return false;
+  };
+  return walk(it);
 }
 
 // First actor that returns real data wins.
@@ -59,6 +65,11 @@ module.exports = async (req, res) => {
   if (!result.ok) {
     const detail = ACTORS.map((a, i) => a.split("~")[0] + ": " + result.fails[i]).join(" | ");
     return res.status(502).json({ error: `${domain} ka traffic data nahi mila. ${detail}` });
+  }
+  if (req.query.raw) {
+    // Debug: /api/analyze?domain=x.com&raw=1 shows exactly what the actor returned (no cache).
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(200).json({ _actor: ACTORS[result.i], raw: result.it });
   }
   const out = Object.assign({ domain }, result.it, { _source: "ahrefs", _actor: ACTORS[result.i] });
   res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
