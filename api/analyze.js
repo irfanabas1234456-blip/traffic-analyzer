@@ -1,31 +1,43 @@
 // Vercel function: /api/analyze?domain=example.com
-// Env: APIFY_TOKEN (required)
-// Ahrefs scrapers need 30-60s per live check, so they get a 280s run timeout.
-const ACTORS = [
-  "s_actors~ahrefs-traffic-checker",
-  "piotrv1001~ahrefs-traffic-scraper"
-];
-const RUN_TIMEOUT = 280; // seconds given to the Apify run
+// Env: APIFY_TOKEN (required). Optional: Upstash Redis (limits + saved results), SEARCH_MARKETS,
+// DAILY_LIMIT, IP_DAILY_LIMIT, GLOBAL_DAILY_MAX, RESULT_TTL_DAYS.
+//
+// Free Apify plans allow only 5 actor runs at the same time, so this file keeps runs per
+// domain low (full check: 1 run + later DR/search fill) and retries when Apify says "busy".
+const ACTOR = "s_actors~ahrefs-traffic-checker";   // Ahrefs live check (30-60s)
+const SEARCH_ACTOR = "sian.agency~similarweb-website-traffic-scraper"; // Google-search estimate, ~$0.04/market
+const DR_ACTOR = "datascraperes~bulk-domain-rating-checker";           // Ahrefs DR, ~$0.0005
+const RUN_TIMEOUT = 280;
+const RETRY_MS = Number(process.env.RETRY_MS) || 4000;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function callActor(actor, domain, token) {
-  const input = { domains: [domain], targets: [domain], urls: [domain], domain, maxItems: 1 };
-  const r = await fetch(
-    `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?timeout=${RUN_TIMEOUT}`,
-    {
+// Run an Apify actor and return its dataset items. While Apify is at its run limit it waits
+// and retries (up to ~2 minutes), so a busy moment only makes the check slower.
+async function apify(actor, input, timeout, token) {
+  let last = "";
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const r = await fetch(`https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?timeout=${timeout}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(input)
-    }
-  );
-  const text = await r.text();
-  if (!r.ok) throw new Error(`Apify ${r.status}: ${text.slice(0, 150)}`);
-  let items = [];
-  try { items = JSON.parse(text); } catch (e) {}
-  if (!Array.isArray(items) || !items[0]) throw new Error("khali result []");
+    });
+    const text = await r.text();
+    if (r.status === 402 && /concurrent-runs-limit/.test(text) && attempt < 29) { last = text; await sleep(RETRY_MS); continue; }
+    if (!r.ok) throw new Error(`Apify ${r.status}: ${text.slice(0, 150)}`);
+    let items = [];
+    try { items = JSON.parse(text); } catch (e) {}
+    return Array.isArray(items) ? items : [];
+  }
+  throw new Error("Apify abhi masroof hai (5 runs ki limit), thori der baad try karein");
+}
+
+async function callAhrefs(domain, token) {
+  const items = await apify(ACTOR, { domains: [domain], targets: [domain], urls: [domain], domain, maxItems: 1 }, RUN_TIMEOUT, token);
+  if (!items[0]) throw new Error("khali result []");
   return items[0];
 }
 
-// Real data = at least one number > 0 anywhere in the result (strings/dates don't count).
+// Real data = at least one number > 0 anywhere (strings/dates don't count).
 function hasData(it) {
   const walk = v => {
     if (typeof v === "number") return v > 0;
@@ -36,37 +48,13 @@ function hasData(it) {
   return walk(it);
 }
 
-// First actor that returns real data wins.
-function firstWithData(promises) {
-  return new Promise(resolve => {
-    const fails = new Array(promises.length).fill(null);
-    let left = promises.length;
-    promises.forEach((p, i) => {
-      p.then(it => {
-        if (hasData(it)) resolve({ ok: true, it, i });
-        else { fails[i] = "data nahi"; if (--left === 0) resolve({ ok: false, fails }); }
-      }).catch(e => {
-        fails[i] = e.message; if (--left === 0) resolve({ ok: false, fails });
-      });
-    });
-  });
-}
-
-// Small sites: Ahrefs live check gives visits only. Fill DR / organic / keywords from the
-// sian.agency actor (Google-search based estimate, per market). Costs ~$0.04 per market.
-const SEARCH_ACTOR = "sian.agency~similarweb-website-traffic-scraper";
+// Google-search estimate per market (default 2 markets to stay under the run limit).
 async function searchFill(domain, token) {
-  const markets = (process.env.SEARCH_MARKETS || "US,GB,IN,PK").split(",").map(x => x.trim()).filter(Boolean);
+  const markets = (process.env.SEARCH_MARKETS || "US,GB").split(",").map(x => x.trim()).filter(Boolean);
   const rows = await Promise.all(markets.map(async market => {
     try {
-      const r = await fetch(`https://api.apify.com/v2/acts/${SEARCH_ACTOR}/run-sync-get-dataset-items?timeout=60`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ operation: "trafficEstimates", domain, market })
-      });
-      if (!r.ok) return null;
-      const items = JSON.parse(await r.text());
-      const it = Array.isArray(items) ? items[0] : null;
+      const items = await apify(SEARCH_ACTOR, { operation: "trafficEstimates", domain, market }, 60, token);
+      const it = items[0];
       return it ? { market, total: Number(it.totalMonthlyVisits) || 0, organic: Number(it.organicMonthlyVisits) || 0, kw: Number(it.organicKeywordCount) || 0, da: it.domainAuthority != null ? Number(it.domainAuthority) : null } : null;
     } catch (e) { return null; }
   }));
@@ -85,18 +73,10 @@ async function searchFill(domain, token) {
   };
 }
 
-// Ahrefs Domain Rating (cheap and fast: ~$0.0005 per domain).
-const DR_ACTOR = "datascraperes~bulk-domain-rating-checker";
 async function callDR(domain, token) {
   try {
-    const r = await fetch(`https://api.apify.com/v2/acts/${DR_ACTOR}/run-sync-get-dataset-items?timeout=60`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ targets: [domain] })
-    });
-    if (!r.ok) return null;
-    const items = JSON.parse(await r.text());
-    const v = Array.isArray(items) && items[0] ? Number(items[0].domainRating) : NaN;
+    const items = await apify(DR_ACTOR, { targets: [domain] }, 60, token);
+    const v = items[0] ? Number(items[0].domainRating) : NaN;
     return isFinite(v) ? v : null;
   } catch (e) { return null; }
 }
@@ -202,35 +182,26 @@ module.exports = async (req, res) => {
     if (!adm.ok) { res.setHeader("Cache-Control", "no-store"); return res.status(429).json({ error: adm.msg }); }
   }
 
-  // FAST mode (~10s): DR + Google-search estimate, shown first while the full Ahrefs check runs.
-  if (req.query.fast) {
-    const [dr, fill] = await Promise.all([callDR(domain, token), searchFill(domain, token)]);
-    if (!fill && dr == null) return res.status(502).json({ error: "fast data nahi mila" });
-    res.setHeader("Cache-Control", "s-maxage=3600");
-    return res.status(200).json(Object.assign({ domain, _source: "fast", _fast: true, _enriched: fill ? fill._enriched : "" },
-      fill ? { visits: fill.totalVisits, organicTraffic: fill.organicTraffic, organicKeywords: fill.organicKeywords, countryTraffic: fill.countryTraffic } : {},
-      { domainRating: dr != null ? dr : fill ? fill.domainRating : null }));
-  }
-
+  // One check: Ahrefs live check, DR and search estimate all run at the same time
+  // (4 Apify runs at once, under the free plan's limit of 5).
   const drP = callDR(domain, token);
-  const result = await firstWithData(ACTORS.map(a => callActor(a, domain, token)));
-  if (!result.ok) {
-    const detail = ACTORS.map((a, i) => a.split("~")[0] + ": " + result.fails[i]).join(" | ");
-    return res.status(502).json({ error: `${domain} ka traffic data nahi mila. ${detail}` });
+  const fillP = searchFill(domain, token);
+  let it;
+  try {
+    it = await callAhrefs(domain, token);
+    if (!hasData(it)) throw new Error("Ahrefs ke paas is site ka data nahi");
+  } catch (e) {
+    return res.status(502).json({ error: `${domain} ka traffic data nahi mila. ${e.message}` });
   }
-  const it = result.it;
-
-  // Fill what the Ahrefs live check leaves empty for small sites.
-  if (!(Number(it.domainRating) > 0)) { const dr = await drP; if (dr != null) it.domainRating = dr; }
-  if (!(Number(it.organicKeywords) > 0) || !(it.countryTraffic || []).length) {
-    const fill = await searchFill(domain, token);
-    if (fill) {
-      if (!(Number(it.organicKeywords) > 0)) it.organicKeywords = fill.organicKeywords;
-      if (!(it.countryTraffic || []).length) it.countryTraffic = fill.countryTraffic;
-      if (!(Number(it.domainRating) > 0) && fill.domainRating != null) it.domainRating = fill.domainRating;
-      if (!(Number(it.organicTraffic) > 0)) it.organicTraffic = fill.organicTraffic;
-      it._enriched = fill._enriched;
-    }
+  const [dr, fill] = await Promise.all([drP, fillP]);
+  if (!(Number(it.domainRating) > 0) && dr != null) it.domainRating = dr;
+  if (fill) {
+    let used = false;
+    if (!(Number(it.organicKeywords) > 0)) { it.organicKeywords = fill.organicKeywords; used = true; }
+    if (!(it.countryTraffic || []).length) { it.countryTraffic = fill.countryTraffic; used = true; }
+    if (!(Number(it.domainRating) > 0) && fill.domainRating != null) it.domainRating = fill.domainRating;
+    if (!(Number(it.organicTraffic) > 0)) { it.organicTraffic = fill.organicTraffic; used = true; }
+    if (used) it._enriched = fill._enriched;
   }
   // Real organic = the "search" channel of the Ahrefs live check.
   if (!(Number(it.organicTraffic) > 0) || it._enriched) {
@@ -240,9 +211,9 @@ module.exports = async (req, res) => {
 
   if (req.query.raw) {
     res.setHeader("Cache-Control", "no-store");
-    return res.status(200).json({ _actor: ACTORS[result.i], raw: it });
+    return res.status(200).json({ _actor: ACTOR, raw: it });
   }
-  const out = Object.assign(toDashboard(domain, it), { _source: "ahrefs", _actor: ACTORS[result.i] });
+  const out = Object.assign(toDashboard(domain, it), { _source: "ahrefs", _actor: ACTOR });
   if (rd) {
     const days = Number(process.env.RESULT_TTL_DAYS) || 7;
     try { await rd(["SET", "res:" + domain, JSON.stringify(out), "EX", days * 86400]); } catch (e) {}
