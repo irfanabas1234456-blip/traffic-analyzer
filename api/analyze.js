@@ -101,6 +101,41 @@ async function callDR(domain, token) {
   } catch (e) { return null; }
 }
 
+// ---- Limits + saved results (Upstash Redis, free). Without it the tool still works, no limits. ----
+function redisClient() {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const tk = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  if (!url || !tk) return null;
+  return async cmd => {
+    const r = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json" }, body: JSON.stringify(cmd) });
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    return j.result;
+  };
+}
+
+// One user (browser id) may check DAILY_LIMIT new domains per day. Checked-before domains are free.
+async function admit(rd, domain, cid, ip, day) {
+  const PER = Number(process.env.DAILY_LIMIT) || 8;
+  const PER_IP = Number(process.env.IP_DAILY_LIMIT) || 40;
+  const GLOBAL = Number(process.env.GLOBAL_DAILY_MAX) || 20;
+  try {
+    const uk = "lim:" + (cid || ip || "anon") + ":" + day, ik = "ip:" + ip + ":" + day, gk = "glob:" + day;
+    if (await rd(["SISMEMBER", uk, domain])) return { ok: true };
+    if ((await rd(["SCARD", uk])) >= PER)
+      return { ok: false, msg: `Aaj ki limit poori ho gayi: ek din mein sirf ${PER} nayi domains check ho sakti hain. Pehle check ki hui domains dobara free khulti hain. Kal dobara koshish karein.` };
+    if (ip && (await rd(["SCARD", ik])) >= PER_IP && !(await rd(["SISMEMBER", ik, domain])))
+      return { ok: false, msg: "Is network se aaj bohat zyada checks ho chuke hain. Kal dobara koshish karein." };
+    if ((Number(await rd(["GET", gk])) || 0) >= GLOBAL)
+      return { ok: false, msg: "Aaj is tool ki total limit poori ho gayi. Pehle check ki hui domains free hain, nayi domains kal check karein." };
+    const added = await rd(["SADD", uk, domain]);
+    await rd(["EXPIRE", uk, 172800]);
+    if (ip) { await rd(["SADD", ik, domain]); await rd(["EXPIRE", ik, 172800]); }
+    if (added === 1) { await rd(["INCR", gk]); await rd(["EXPIRE", gk, 172800]); }
+    return { ok: true };
+  } catch (e) { return { ok: true }; } // Redis problem: never block the user
+}
+
 // Convert the Ahrefs actor's answer into the Similarweb-style shape the dashboard reads.
 function toDashboard(domain, a) {
   const num = v => (typeof v === "number" && isFinite(v) ? v : 0);
@@ -148,6 +183,25 @@ module.exports = async (req, res) => {
   const token = process.env.APIFY_TOKEN;
   if (!token) return res.status(503).json({ code: "NO_TOKEN", error: "APIFY_TOKEN set nahi hai" });
 
+  const rd = redisClient();
+  if (rd && !req.query.raw) {
+    const day = new Date().toISOString().slice(0, 10);
+    const cid = String(req.headers["x-client-id"] || "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64);
+    const ip = String(req.headers["x-real-ip"] || req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+    // 1) Checked before: free and instant, no limit counted.
+    try {
+      const c = await rd(["GET", "res:" + domain]);
+      if (c) {
+        const o = JSON.parse(c); o._cached = true;
+        res.setHeader("Cache-Control", "s-maxage=86400");
+        return res.status(200).json(o);
+      }
+    } catch (e) {}
+    // 2) New domain: count it against the daily limit.
+    const adm = await admit(rd, domain, cid, ip, day);
+    if (!adm.ok) { res.setHeader("Cache-Control", "no-store"); return res.status(429).json({ error: adm.msg }); }
+  }
+
   // FAST mode (~10s): DR + Google-search estimate, shown first while the full Ahrefs check runs.
   if (req.query.fast) {
     const [dr, fill] = await Promise.all([callDR(domain, token), searchFill(domain, token)]);
@@ -189,6 +243,10 @@ module.exports = async (req, res) => {
     return res.status(200).json({ _actor: ACTORS[result.i], raw: it });
   }
   const out = Object.assign(toDashboard(domain, it), { _source: "ahrefs", _actor: ACTORS[result.i] });
+  if (rd) {
+    const days = Number(process.env.RESULT_TTL_DAYS) || 7;
+    try { await rd(["SET", "res:" + domain, JSON.stringify(out), "EX", days * 86400]); } catch (e) {}
+  }
   res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
   return res.status(200).json(out);
 };
