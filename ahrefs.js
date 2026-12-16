@@ -2,7 +2,7 @@
 window.fromApify = function (j, v) {
   const n = x => (typeof x === "number" && isFinite(x) ? x : 0);
   const R = x => Math.round(x);
-  const COL = ["#dc2626", "#2563eb", "#16a34a", "#f59e0b", "#7c3aed", "#0891b2"];
+  const COL = ["#15803d", "#2563eb", "#f59e0b", "#7c3aed", "#0891b2", "#65a30d"];
   const cname = c => { try { return RN.of(String(c).toUpperCase()) || c; } catch (e) { return c; } };
   const mlabel = m => { const p = String(m).split("-"); return MONTHS[(+p[1] || 1) - 1] || m; };
 
