@@ -51,15 +51,16 @@ function hasData(it) {
 // Google-search estimate per market (default 2 markets to stay under the run limit).
 async function searchFill(domain, token) {
   const markets = (process.env.SEARCH_MARKETS || "US,GB").split(",").map(x => x.trim()).filter(Boolean);
+  const errs = [];
   const rows = await Promise.all(markets.map(async market => {
     try {
       const items = await apify(SEARCH_ACTOR, { operation: "trafficEstimates", domain, market }, 60, token);
       const it = items[0];
       return it ? { market, total: Number(it.totalMonthlyVisits) || 0, organic: Number(it.organicMonthlyVisits) || 0, kw: Number(it.organicKeywordCount) || 0, da: it.domainAuthority != null ? Number(it.domainAuthority) : null } : null;
-    } catch (e) { return null; }
+    } catch (e) { errs.push(market + ": " + String(e.message).slice(0, 110)); return null; }
   }));
   const ok = rows.filter(Boolean);
-  if (!ok.length) return null;
+  if (!ok.length) return { _failed: true, errors: errs.length ? errs : ["actor ne khali jawab diya"] };
   const organic = ok.reduce((t, m) => t + m.organic, 0);
   const da = ok.map(m => m.da).filter(x => x != null && isFinite(x));
   return {
@@ -163,14 +164,26 @@ module.exports = async (req, res) => {
   const token = process.env.APIFY_TOKEN;
   if (!token) return res.status(503).json({ code: "NO_TOKEN", error: "APIFY_TOKEN set nahi hai" });
 
+  if (req.query.schema) {
+    // Debug: /api/analyze?domain=x.com&schema=1 shows which options the search actor has.
+    try {
+      const r = await fetch(`https://api.apify.com/v2/acts/${SEARCH_ACTOR}/builds/default`, { headers: { Authorization: `Bearer ${token}` } });
+      const j = await r.json();
+      const sch = j && j.data && j.data.inputSchema ? j.data.inputSchema : JSON.stringify(j).slice(0, 3000);
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json({ actor: SEARCH_ACTOR, inputSchema: String(sch).slice(0, 8000) });
+    } catch (e) { return res.status(502).json({ error: e.message }); }
+  }
+
   const rd = redisClient();
   if (rd && !req.query.raw) {
+    const fresh = !!req.query.fresh;
     const day = new Date().toISOString().slice(0, 10);
     const cid = String(req.headers["x-client-id"] || "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64);
     const ip = String(req.headers["x-real-ip"] || req.headers["x-forwarded-for"] || "").split(",")[0].trim();
     // 1) Checked before: free and instant, no limit counted.
     try {
-      const c = await rd(["GET", "res:" + domain]);
+      const c = fresh ? null : await rd(["GET", "res:" + domain]);
       if (c) {
         const o = JSON.parse(c); o._cached = true;
         res.setHeader("Cache-Control", "s-maxage=86400");
@@ -193,7 +206,9 @@ module.exports = async (req, res) => {
   } catch (e) {
     return res.status(502).json({ error: `${domain} ka traffic data nahi mila. ${e.message}` });
   }
-  const [dr, fill] = await Promise.all([drP, fillP]);
+  const [dr, fillRaw] = await Promise.all([drP, fillP]);
+  const fill = fillRaw && !fillRaw._failed ? fillRaw : null;
+  if (fillRaw && fillRaw._failed) it._fillError = fillRaw.errors.join(" | ");
   if (!(Number(it.domainRating) > 0) && dr != null) it.domainRating = dr;
   if (fill) {
     let used = false;
@@ -214,7 +229,7 @@ module.exports = async (req, res) => {
     return res.status(200).json({ _actor: ACTOR, raw: it });
   }
   const out = Object.assign(toDashboard(domain, it), { _source: "ahrefs", _actor: ACTOR });
-  if (rd) {
+  if (rd && fill) {   // never save an incomplete result
     const days = Number(process.env.RESULT_TTL_DAYS) || 7;
     try { await rd(["SET", "res:" + domain, JSON.stringify(out), "EX", days * 86400]); } catch (e) {}
   }
