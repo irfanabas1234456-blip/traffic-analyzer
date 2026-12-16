@@ -59,7 +59,7 @@ window.fromApify = function (j, v) {
     ? { title: "Competitors (organic)", rows: comp.map(c => [c.domain, K(Math.round(n(c.organicTraffic)))]) }
     : { title: "Traffic Channels", rows: chn.map(c => [String(c.channel).replace(/^./, x => x.toUpperCase()), K(Math.round(n(c.visits)))]) };
 
-  note('Ahrefs ka andaza (Apify) "' + v + '"' + (j.dataMonth ? ", " + j.dataMonth : "") + ". Ye site ke asli Analytics visits nahi, andaza hai." + (j._enriched ? " DR, organic aur keywords Google search ka andaza hain (" + j._enriched + ")." : ""));
+  note('Ahrefs ka andaza (Apify) "' + v + '"' + (j.dataMonth ? ", " + j.dataMonth : "") + ". Ye site ke asli Analytics visits nahi, andaza hai." + (j._fast ? " JALDI WALA ANDAZA (Google search, " + j._enriched + "): poora Ahrefs data aa raha hai..." : j._enriched ? " Organic = Ahrefs ke Search channel ka hissa. Keywords aur mulk Google search ka andaza hain (" + j._enriched + ")." : ""));
 
   return {
     visits: hist.map(h => h.v),
@@ -73,4 +73,25 @@ window.fromApify = function (j, v) {
     ],
     cl, ins, kt, al
   };
+};
+
+// Show the quick estimate first (~10s), then replace it with the full Ahrefs data.
+window.load = async function (v) {
+  const b = $("#f button"); b.disabled = true; b.textContent = "⏳ Check ho raha hai...";
+  note("Jaldi wala andaza aa raha hai, poora Ahrefs data 1 minute tak lagta hai...");
+  const get = u => fetch(u).then(async r => ({ ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) }));
+  const q = "/api/analyze?domain=" + encodeURIComponent(v);
+  try {
+    const full = get(q);
+    full.catch(() => {});
+    const fast = await get(q + "&fast=1").catch(() => null);
+    if (fast && fast.ok) { D = window.fromApify(fast.j, v); render(); }
+    const r = await full;
+    if (!r.ok) {
+      if (fast && fast.ok) { note("Jaldi wala andaza dikh raha hai. Poora Ahrefs data nahi aaya: " + (r.j.error || r.status)); return; }
+      throw new Error(r.j.error || r.status);
+    }
+    D = window.fromApify(r.j, v); render();
+  } catch (e) { note("Error: " + e.message + " (dashboard par agar data hai to wo pichhli domain ka hai)"); }
+  finally { b.disabled = false; b.textContent = "🔍 Analyze"; }
 };
