@@ -76,7 +76,7 @@ window.fromApify = function (j, v) {
       ["Traffic Channels", K(visits), "visits", chItems],
       ["Organic by Country", K(n(j.organicTraffic)), "organic", cItems]
     ],
-    cl, ins, kt, al
+    cl, ins, kt, al, clRank: rankOnly
   };
 };
 
@@ -91,6 +91,8 @@ window.load = async function (v) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.status);
     D = window.fromApify(j, v); render();
+    // No shares known (small site): show only flag + country name, no bar and no %.
+    if (D.clRank) $("#cl").innerHTML = D.cl.map(c => `<div class="cty"><span>${c[2]}</span><span>${c[0]}</span></div>`).join("");
   } catch (e) { note("Error: " + e.message + " (dashboard par agar data hai to wo pichhli domain ka hai)"); }
   finally { b.disabled = false; b.textContent = "🔍 Analyze"; }
 };
