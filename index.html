@@ -6,285 +6,130 @@
 <title>Traffic Analyzer</title>
 <link rel="icon" href="icon.png">
 <style>
-:root{--red:#c8141b;--red2:#e11d24;--ink:#1c1c1e;--mute:#6b7280;--bg:#f3f4f6;--card:#fff;--line:#e5e7eb;--up:#16a34a}
+:root{--red:#c8141b;--ink:#1c1c1e;--mute:#6b7280;--line:#e5e7eb;--up:#16a34a}
 *{box-sizing:border-box;margin:0}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);display:flex;min-height:100vh;font-size:14px}
+body{font-family:system-ui,"Segoe UI",Roboto,Arial,sans-serif;background:#f3f4f6;color:var(--ink);display:flex;min-height:100vh;font-size:14px}
 aside{width:220px;background:#fff;padding:16px 14px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;border-right:1px solid var(--line);flex-shrink:0}
-.logo{text-align:center;margin-bottom:14px}
-.logo h1{font-size:28px;line-height:1;font-weight:800}.logo small{font-weight:700;font-size:12px}
-nav a{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:600;margin-bottom:2px;cursor:pointer}
-nav a.on{background:var(--red);color:#fff}
-nav hr{border:0;border-top:1px solid var(--line);margin:8px 0}
-.user{margin-top:auto;border-top:1px solid var(--line);padding-top:12px}
-.user div{display:flex;gap:10px;align-items:center;margin-bottom:10px}
-.av{width:38px;height:38px;border-radius:50%;background:#64748b;color:#fff;display:grid;place-items:center;font-weight:700}
-.btn{background:var(--red);color:#fff;border:0;border-radius:8px;padding:10px;font-weight:700;width:100%;cursor:pointer;font-size:14px}
+.logo{text-align:center;margin-bottom:14px}.logo img{width:56px;height:56px;display:block;margin:0 auto 4px}.logo h1{font-size:28px;line-height:1}.logo small{font-weight:700;font-size:12px}
+nav a{display:block;padding:9px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:600}nav a.on{background:var(--red);color:#fff}
+.user{margin-top:auto;border-top:1px solid var(--line);padding-top:12px;font-weight:700}
 main{flex:1;padding:16px;min-width:0}
-.top{display:flex;gap:16px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
-.top h2{font-size:32px;font-weight:800;line-height:1}.top h2 b{color:var(--red)}
-.top p{color:var(--mute);font-weight:600}
-.search{margin-left:auto;display:flex;gap:8px;align-items:center;flex:1;max-width:620px}
-.search form{flex:1;display:flex;background:#fff;border:1px solid var(--line);border-radius:30px;padding:4px 4px 4px 14px;align-items:center}
-.search input{flex:1;border:0;outline:0;font-size:14px;min-width:0;background:none}
-.search button{border-radius:30px;padding:9px 18px;width:auto}
-select{border:1px solid var(--line);background:#fff;border-radius:30px;padding:10px 14px;font-weight:600}
+.top{display:flex;gap:16px;align-items:center;margin-bottom:14px;flex-wrap:wrap}.top h2{font-size:32px;line-height:1}.top h2 b{color:var(--red)}.top p{color:var(--mute);font-weight:600}
+form{margin-left:auto;flex:1;max-width:560px;display:flex;background:#fff;border:1px solid var(--line);border-radius:30px;padding:4px 4px 4px 16px}
+input{flex:1;border:0;outline:0;font-size:14px;min-width:0}
+.btn{background:var(--red);color:#fff;border:0;border-radius:30px;padding:9px 18px;font-weight:700;cursor:pointer}
+#note{padding:0 4px 10px;font-weight:600;font-size:12px}
 .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px}
 .kpi{border-radius:12px;padding:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid}
-.kpi b{font-size:28px;display:block;line-height:1}.kpi span{font-weight:600}.kpi em{display:block;color:var(--up);font-style:normal;font-weight:700;margin-top:4px}
-.k0{background:#eaf3ff;border-color:#cfe2ff}.k1{background:#e6f9ee;border-color:#c5efd6}.k2{background:#f6eafd;border-color:#e6cff7}.k3{background:#fff3df;border-color:#fde0b0}.k4{background:#eaf3ff;border-color:#cfe2ff}
-.grid{display:grid;grid-template-columns:2.2fr 1fr;gap:14px}
-.col{display:flex;flex-direction:column;gap:14px;min-width:0}
-.card{background:var(--card);border-radius:12px;border:1px solid var(--line);overflow:hidden}
-.pad{padding:14px}
-.hd{background:var(--red);color:#fff;padding:9px 12px;font-weight:700;display:flex;justify-content:space-between}
-.hd a{font-size:12px;color:#fff;opacity:.9}
-.chead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:6px}
-.chead h3{font-size:20px}
-.lg{display:flex;gap:14px;font-weight:600;margin-left:auto}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
-.tabs{display:flex;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
-.tabs button{border:0;background:#f3f4f6;padding:6px 10px;font-weight:600;cursor:pointer}
-.tabs button.on{background:var(--red);color:#fff}
+.kpi b{font-size:28px;display:block;line-height:1}.kpi span{font-weight:600}
+.k0,.k4{background:#eaf3ff;border-color:#cfe2ff}.k1{background:#e6f9ee;border-color:#c5efd6}.k2{background:#f6eafd;border-color:#e6cff7}.k3{background:#fff3df;border-color:#fde0b0}
+.grid{display:grid;grid-template-columns:2.2fr 1fr;gap:14px}.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:#fff;border-radius:12px;border:1px solid var(--line);overflow:hidden}.pad{padding:14px}
+.hd{background:var(--red);color:#fff;padding:9px 12px;font-weight:700}
+.chead{display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between;margin-bottom:6px}
+.tabs button{border:1px solid var(--line);background:#f3f4f6;padding:6px 10px;font-weight:600;cursor:pointer}.tabs button.on{background:var(--red);color:#fff}
 svg{width:100%;display:block}
-.three{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th{color:#374151;text-align:left;padding:6px 10px;background:#f9fafb}td{padding:6px 10px;border-top:1px solid var(--line)}
-td.r,th.r{text-align:right}.up{color:var(--up);font-weight:700}
+.three{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;padding:6px 10px;background:#f9fafb}td{padding:6px 10px;border-top:1px solid var(--line)}td.r,th.r{text-align:right}
 .donut{display:flex;align-items:center;gap:14px;padding:16px 12px;justify-content:center;flex-wrap:wrap}
-.ring{width:130px;height:130px;border-radius:50%;display:grid;place-items:center;flex-shrink:0}
-.ring div{width:84px;height:84px;border-radius:50%;background:#fff;text-align:center;display:grid;place-content:center;line-height:1.1}
-.ring b{font-size:22px}.ring small{font-weight:600}
-.leg div{display:flex;gap:6px;align-items:center;margin:6px 0;font-weight:600;white-space:nowrap}.leg i{width:10px;height:10px;border-radius:50%}.leg b{margin-left:auto;padding-left:10px}
-.ins{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}
-.ins:first-of-type{border-top:0}
-.ins .ic{font-size:26px;width:34px;text-align:center}
-.ins b{font-size:20px}.ins span{font-weight:600;display:block}
-.bars{margin-left:auto;display:flex;gap:3px;align-items:flex-end;height:34px}.bars i{width:7px;border-radius:2px}
-.bar{height:8px;border-radius:4px;background:#e5e7eb;flex:1;overflow:hidden}.bar i{display:block;height:100%;background:var(--red)}
-.cty{display:flex;align-items:center;gap:8px;padding:5px 12px;font-size:13px}.cty span:nth-child(2){flex:1}
-ol{padding:6px 14px 10px 30px}ol li{padding:7px 0;border-top:1px solid var(--line)}ol li:first-child{border:0}ol li b{float:right}
-.note{font-size:12px;color:var(--mute);padding:6px 4px 14px}
-@media(max-width:1100px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(3,1fr)}.three{grid-template-columns:1fr}}
-@media(max-width:800px){aside{display:none}.kpis{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.top h2{font-size:26px}}
+.ring{width:130px;height:130px;border-radius:50%;display:grid;place-items:center}.ring div{width:84px;height:84px;border-radius:50%;background:#fff;text-align:center;display:grid;place-content:center}.ring b{font-size:22px}
+.leg div{display:flex;gap:6px;align-items:center;margin:6px 0;font-weight:600}.leg i{width:10px;height:10px;border-radius:50%}.leg b{margin-left:auto;padding-left:10px}
+.ins{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}.ins b{font-size:20px}.ins span{font-weight:600;display:block}
+.cty{display:flex;align-items:center;gap:8px;padding:5px 12px}.cty span:nth-child(2){flex:1}
+.bar{height:8px;border-radius:4px;background:var(--line);width:90px;overflow:hidden}.bar i{display:block;height:100%;background:var(--red)}
+ol{padding:6px 14px 10px 30px}ol li{padding:7px 0}ol li b{float:right}
+@media(max-width:1100px){.grid,.three{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:800px){aside{display:none}.kpis{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <aside>
-  <div class="logo"><img src="icon.png" alt="" onerror="this.replaceWith(document.createTextNode('📈'))" style="width:56px;height:56px;object-fit:contain;display:block;margin:0 auto 4px"><h1>Traffic<br><span style="color:var(--red)">Analyzer</span></h1><small>Analyze • Track • Grow</small></div>
-  <nav>
-    <a class="on" href="#top">🏠 Dashboard</a><a href="#chart">📊 Performance</a><a href="#kw">🔍 Keywords</a><a href="#art">📄 Top Articles</a><a href="#ctry">🌐 Countries</a><a href="#top">🔗 Domain Analyzer</a><hr>
-    <a href="#top">🛡️ DR Checker</a><a href="#hist">🕒 Traffic History</a><a href="#ctry">📍 Top Countries</a><a href="#pages">📚 Landing Pages</a><a href="#se">🥧 Search Engine Share</a><a href="#q">📶 Traffic Queries</a><a href="#kw">⭐ Top Keywords</a>
-  </nav>
-  <div class="user"><div><span class="av">IA</span><span><b>Irfan Abbas</b><br><small style="color:var(--mute)">SEO Expert</small></span></div><button class="btn" onclick="alert('Logout demo')">⎋ Logout</button></div>
+  <div class="logo"><img src="icon.png" alt=""><h1>Traffic<br><span style="color:var(--red)">Analyzer</span></h1><small>Analyze • Track • Grow</small></div>
+  <nav><a class="on" href="#top">🏠 Dashboard</a><a href="#chart">📊 Performance</a><a href="#kw">🔍 Keywords</a><a href="#ctry">🌐 Countries</a><a href="#hist">🕒 Traffic History</a></nav>
+  <div class="user">Irfan Abbas<br><small style="color:var(--mute)">SEO Expert</small></div>
 </aside>
-
 <main id="top">
   <div class="top">
     <div><h2>Traffic <b>Analyzer</b></h2><p>Website Traffic &amp; SEO Insights</p></div>
-    <div class="search">
-      <form id="f"><span>🌐</span>&nbsp;<input id="dom" placeholder="Enter Domain or URL..." autocomplete="off"><button class="btn" style="width:auto">🔍 Analyze</button></form>
-      <select id="rng"><option value="12">Last 12 Months</option><option value="6">Last 6 Months</option><option value="3">Last 3 Months</option><option value="1">Last Month</option></select>
-    </div>
+    <form id="f"><input id="dom" placeholder="Enter Domain or URL..." autocomplete="off"><button class="btn">🔍 Analyze</button></form>
   </div>
-
-  <p class="note" id="note" style="padding:0 4px 10px;font-weight:600"></p>
+  <p id="note"></p>
   <div class="kpis" id="kpis"></div>
-
   <div class="grid">
     <div class="col">
       <div class="card pad" id="chart">
-        <div class="chead"><h3>📊 Traffic Growth</h3>
-          <div class="lg"><span><i style="background:#dc2626"></i>Visits</span><span><i style="background:#f59e0b"></i>Organic</span></div>
-          <div class="tabs" id="tabs"><button class="on" data-m="12">12 Months</button><button data-m="6">6 Months</button><button data-m="3">3 Months</button><button data-m="1">1 Month</button></div>
-        </div>
+        <div class="chead"><h3>📊 Traffic Growth</h3><div class="tabs" id="tabs"><button class="on" data-m="12">12 Months</button><button data-m="6">6 Months</button><button data-m="3">3 Months</button></div></div>
         <svg id="main" viewBox="0 0 800 280"></svg>
       </div>
-
       <div class="three">
-        <div class="card" id="pages"><div class="hd"><span id="tp">Top Performing Landing Pages</span> <a>View All</a></div><table id="pt"></table></div>
-        <div class="card" id="se"><div class="hd" id="t1">Search Engine Share</div><div class="donut" id="d1"></div></div>
-        <div class="card" id="q"><div class="hd" id="t2">Traffic Queries</div><div class="donut" id="d2"></div></div>
+        <div class="card"><div class="hd" id="tp">Overview</div><table id="pt"></table></div>
+        <div class="card"><div class="hd" id="t1">Traffic Channels</div><div class="donut" id="d1"></div></div>
+        <div class="card"><div class="hd" id="t2">Country Share</div><div class="donut" id="d2"></div></div>
       </div>
-
       <div class="two">
-        <div class="card" id="ctry"><div class="hd">Top Countries <a>View All</a></div><div id="cl" style="padding:6px 0"></div></div>
-        <div class="card" id="hist"><div class="hd">Traffic History</div><div class="pad" style="display:flex;align-items:center;gap:10px"><svg id="mini" viewBox="0 0 300 120" style="flex:1"></svg><div style="text-align:center"><b style="font-size:26px" id="hv"></b><br><span style="font-weight:600">Total Visits</span><br><b class="up" id="hg" style="font-size:18px"></b></div></div></div>
+        <div class="card" id="ctry"><div class="hd">Top Countries</div><div id="cl"></div></div>
+        <div class="card" id="hist"><div class="hd">Traffic History</div><div class="pad"><svg id="mini" viewBox="0 0 300 120"></svg><b id="hv" style="font-size:26px"></b></div></div>
       </div>
     </div>
-
     <div class="col">
-      <div class="card"><div class="hd">💡 Key Insights <a>View Details</a></div><div id="ins"></div></div>
-      <div class="card" id="kw"><div class="hd">🔑 Top Keywords <a>View All</a></div><table id="kt"></table></div>
-      <div class="card" id="art"><div class="hd"><span>📄 <span id="ta">Top Articles</span></span> <a>View All</a></div><ol id="al"></ol></div>
+      <div class="card"><div class="hd">💡 Key Insights</div><div id="ins"></div></div>
+      <div class="card" id="kw"><div class="hd">🔑 Top Keywords</div><table id="kt"></table></div>
+      <div class="card"><div class="hd" id="ta">Traffic Channels</div><ol id="al"></ol></div>
     </div>
   </div>
-  
 </main>
-
 <script>
 const $=s=>document.querySelector(s);
 const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-let D=null, range=12;
-
-/* ---- DEMO DATA GENERATOR (seeded by domain) ----
-   Replace generate() with a real API call (see README) to show live data. */
-function seed(str){let h=2166136261;for(const c of str){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return()=>{h^=h<<13;h^=h>>>17;h^=h<<5;return((h>>>0)%10000)/10000}}
-function generate(domain){
-  const r=seed(domain||"example.com"), scale=0.6+r()*1.6;
-  const end=Math.round(9700*scale), visits=[];
-  for(let i=0;i<12;i++){const t=i/11;visits.push(Math.round(end*(0.14+0.86*t)*(0.9+r()*0.2)))}
-  visits[11]=end;
-  const organic=visits.map(v=>Math.round(v*(0.58+r()*0.1)));
-  const pct=()=>Math.round(14+r()*20);
-  const gs=Math.round(60+r()*12), bg=Math.round(12+r()*8);
-  const t3=Math.round(36+r()*10), t10=Math.round(30+r()*8);
-  const names=["United States","United Kingdom","Canada","Australia","Others"], cs=[38,25,18,13,6];
-  return{domain,visits,organic,end,
-    org:organic[11],vol:Math.round(end*0.42),kw:Math.round(20+r()*30),dr:Math.round(25+r()*50),
-    g:[pct(),pct(),pct(),pct(),pct()],gs,bg,ot:100-gs-bg,t3,t10,t50:100-t3-t10,
-    pages:[["/",.32],["/blog/",.145],["/hotel-deals/",.125],["/travel-tips/",.1],["/about-us/",.09]].map(([p,s])=>[p,Math.round(end*s),Math.round(16+r()*18)]),
-    kws:[["hotel deals",12000],["travel packages",8500],["luxury hotels",6100],["vacation deals",5300],["best hotels",4800]].map(([k,v],i)=>[k,Math.round(v*scale),i+1,["🇺🇸","🇺🇸","🇬🇧","🇺🇸","🇨🇦"][i]]),
-    countries:names.map((n,i)=>[n,(cs[i]+(r()*2-1)).toFixed(1)]),
-    arts:[["Best Hotel Deals for 2026",.32],["Travel Tips for Families",.25],["Luxury Vacation Guide",.19]].map(([t,s])=>[t,Math.round(end*s)])};
-}
 const K=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,"")+"M":n>=1000?(n/1000).toFixed(1).replace(/\.0$/,"")+"K":n;
-
-function line(svg,series,colors,w,h,pad,opts={}){
-  const max=Math.max(...series.flat())*1.1, n=series[0].length;
-  const x=i=>pad.l+(n===1?0:i*(w-pad.l-pad.r)/(n-1)), y=v=>h-pad.b-(v/max)*(h-pad.t-pad.b);
-  let s="";
-  if(opts.axes){for(let k=0;k<=5;k++){const v=max*k/5,yy=y(v);s+=`<line x1="${pad.l}" x2="${w-pad.r}" y1="${yy}" y2="${yy}" stroke="#e5e7eb"/><text x="${pad.l-8}" y="${yy+4}" font-size="11" text-anchor="end" fill="#374151" font-weight="600">${K(Math.round(v/100)*100)}</text>`}
-    opts.labels.forEach((l,i)=>s+=`<text x="${x(i)}" y="${h-8}" font-size="11" text-anchor="middle" fill="#374151" font-weight="600">${l}</text>`)}
-  series.forEach((d,si)=>{
-    const pts=d.map((v,i)=>`${x(i)},${y(v)}`).join(" ");
-    s+=`<polygon points="${x(0)},${y(0)} ${pts} ${x(n-1)},${y(0)}" fill="${colors[si]}" opacity=".13"/><polyline points="${pts}" fill="none" stroke="${colors[si]}" stroke-width="2"/>`;
-    if(!opts.nodots)d.forEach((v,i)=>s+=`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="${colors[si]}" stroke="#fff"/>`);
-  });
-  if(opts.badge){const d=series[0],pts=[0,Math.floor(n/2),n-1];pts.forEach(i=>{const t=K(d[i]),bx=Math.min(Math.max(x(i),pad.l+20),w-30);s+=`<rect x="${bx-22}" y="${y(d[i])-30}" width="44" height="20" rx="6" fill="#c8141b"/><text x="${bx}" y="${y(d[i])-16}" fill="#fff" font-size="11" font-weight="700" text-anchor="middle">${t}</text>`})}
-  svg.innerHTML=s;
+const FLAG=c=>c&&c.length===2?String.fromCodePoint(...[...c.toUpperCase()].map(x=>127397+x.charCodeAt(0))):"🌍";
+const RN=new Intl.DisplayNames(["en"],{type:"region"});
+let D=null,range=12;
+function fromApify(){throw new Error("ahrefs.js ya nayi api/analyze.js upload nahi hui")}
+function line(svg,data,labels,w,h){
+  if(!data.length){svg.innerHTML=`<text x="${w/2}" y="${h/2}" text-anchor="middle" fill="#9ca3af">${D?"Is site ki history nahi mili":"Domain likh kar Analyze dabayein"}</text>`;return}
+  const max=Math.max(1,...data)*1.15,n=data.length,x=i=>30+(n>1?i*(w-60)/(n-1):(w-60)/2),y=v=>h-24-v/max*(h-50);
+  const pts=data.map((v,i)=>`${x(i)},${y(v)}`).join(" ");
+  svg.innerHTML=`<polygon points="${x(0)},${y(0)} ${pts} ${x(n-1)},${y(0)}" fill="#dc2626" opacity=".13"/><polyline points="${pts}" fill="none" stroke="#dc2626" stroke-width="2"/>`+data.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#dc2626"/><text x="${x(i)}" y="${y(v)-9}" font-size="11" text-anchor="middle">${K(v)}</text><text x="${x(i)}" y="${h-6}" font-size="11" text-anchor="middle">${labels[i]||""}</text>`).join("");
 }
 function donut(el,main,sub,items){
-  let a=0;const g=items.map(([,v,c])=>{const s=`${c} ${a}% ${a+v}%`;a+=v;return s}).join(",");
+  let a=0;const g=items.map(([,v,c])=>`${c} ${a}% ${a+=v}%`).concat(`#e5e7eb ${a}% 100%`).join(",");
   el.innerHTML=`<div class="ring" style="background:conic-gradient(${g})"><div><b>${main}</b><small>${sub}</small></div></div><div class="leg">${items.map(([n,v,c])=>`<div><i style="background:${c}"></i>${n}<b>${v}%</b></div>`).join("")}</div>`;
 }
-function bars(c,vals){if(!vals.length)return "";const m=Math.max(...vals);return `<div class="bars">${vals.map(v=>`<i style="height:${6+v/m*28}px;background:${c}"></i>`).join("")}</div>`}
-
-function demoShape(d){
-  d.labels=MONTHS;d.demo=true;
-  d.kpis=[["👥","Total Visits",K(d.end),d.g[0],"k0","#2563eb"],["📈","Organic Traffic",K(d.org),d.g[1],"k1","#16a34a"],["🔍","Traffic Volume",K(d.vol),d.g[2],"k2","#a21caf"],["⭐","Keywords",d.kw,d.g[3],"k3","#f59e0b"],["🛡️","DR",d.dr,d.g[4],"k4","#2563eb"]];
-  d.ins=[["👥","Total Website Traffic",K(d.end),d.g[0],"#2563eb"],["🔍","Organic Traffic",K(d.org),d.g[1],"#16a34a"],["📊","Traffic Volume",K(d.vol),d.g[2],"#d946ef"],["⭐","Organic Keywords",d.kw,d.g[3],"#f59e0b"],["🛡️","Domain Authority (DR)",d.dr,d.g[4],"#2563eb"]];
-  d.donuts=[["Search Engine Share",d.gs+"%","Google",[["Google",d.gs,"#2563eb"],["Bing",d.bg,"#f59e0b"],["Others",d.ot,"#d946ef"]]],["Traffic Queries",d.t3+"%","Queries",[["Top 3",d.t3,"#2563eb"],["Top 10",d.t10,"#10b981"],["Top 50",d.t50,"#f59e0b"]]]];
-  d.pt={title:"Top Performing Landing Pages",head:["Page","Traffic","Change"],rows:d.pages.map(p=>[p[0],K(p[1]),p[2]])};
-  d.kt={head:"Position",rows:d.kws.map(k=>[k[0],K(k[1]),"#"+k[2],k[3]])};
-  d.cl=d.countries.map((c,i)=>[c[0],c[1],["🇺🇸","🇬🇧","🇨🇦","🇦🇺","🌍"][i]]);
-  d.al={title:"Top Articles",rows:d.arts.map(a=>[a[0],K(a[1])])};
-  return d;
-}
-const FLAG=c=>c&&c.length===2?String.fromCodePoint(...[...c.toUpperCase()].map(x=>127397+x.charCodeAt(0))):"🌍";
-const RN=(()=>{try{return new Intl.DisplayNames(["en"],{type:"region"})}catch(e){return null}})();
-const pc=v=>Math.round((v||0)*100);
-const dur=s=>s?Math.floor(s/60)+"m "+Math.round(s%60)+"s":"-";
-/* Real data: maps the Apify Similarweb result to the dashboard shape */
-function fromApify(it,domain){
-  const m=it.estimatedMonthlyVisits;
-  if(it.status==="no_data"||it.dataAvailable===false||!m||!Object.keys(m).length)throw new Error("Is domain ka Similarweb par data nahi hai (shayad bohat chhoti site). Aisi sites ka data koi bahar wala tool nahi de sakta.");
-  const keys=Object.keys(m).sort(),vis=keys.map(k=>m[k]);
-  const S=it.trafficSourcesDetailed||it.trafficSources||{};
-  const so=S.SearchOrganic!==undefined?S.SearchOrganic:(S.Search||0),sp=S.SearchPaid||0;
-  const sum=(a,b,c)=>S[a]!==undefined?(S[a]+(S[b]||0)):(S[c]||0);
-  const src={Direct:S.Direct||0,Search:sum("SearchOrganic","SearchPaid","Search"),Social:sum("SocialOrganic","SocialPaid","Social"),Referrals:S.Referrals||0,Mail:S.Mail||0,"AI chatbots":S.GenAi||0,Ads:sum("DisplayAds","Affiliate","Paid Referrals")};
-  const tv=+it.totalVisits||+it.visits||vis[vis.length-1]||0;
-  const bounce=it.bounceRatePct!=null?+it.bounceRatePct:(+it.bounceRate||0)*100;
-  const ppv=+(it.pagesPerVisitNum!=null?it.pagesPerVisitNum:it.pagesPerVisit)||0;
-  const secs=+(it.avgVisitDurationSec!=null?it.avgVisitDurationSec:it.timeOnSite)||0;
-  const tc=(it.topCountries||(it.topCountryShares||[]).map(c=>({countryCode:c.CountryCode,share:c.Value})));
-  const vol={};(it.keywordVolumes||[]).forEach(k=>vol[k.name]=k.volume);
-  const kws=(it.topKeywords||[]).map(k=>({name:k.name,volume:k.volume!=null?k.volume:(vol[k.name]||0),cpc:k.cpc}));
-  const cs=tc.reduce((a,c)=>a+c.share,0);
-  const ch=vis.length>1&&vis[vis.length-2]?Math.round((vis[vis.length-1]/vis[vis.length-2]-1)*100):null;
-  const g=it.globalRank?"#"+it.globalRank.toLocaleString():"-";
-  const d={domain,visits:vis,organic:vis.map(v=>Math.round(v*so)),end:tv,labels:keys.map(k=>MONTHS[+k.slice(5,7)-1]),demo:false};
-  d.kpis=[["👥","Total Visits",K(tv),ch,"k0","#2563eb"],["📈","Organic Traffic",K(Math.round(tv*so)),null,"k1","#16a34a"],["↩️","Bounce Rate",bounce.toFixed(0)+"%",null,"k2","#a21caf"],["⭐","Top Keywords",kws.length,null,"k3","#f59e0b"],["🏆","Global Rank",g,null,"k4","#2563eb"]];
-  d.ins=[["👥","Total Website Traffic",K(tv),ch,"#2563eb"],["🔍","Organic Traffic",K(Math.round(tv*so)),null,"#16a34a"],["⏱️","Avg Visit Duration",dur(secs),null,"#d946ef"],["📄","Pages per Visit",ppv.toFixed(1),null,"#f59e0b"],["🏆","Global Rank",g,null,"#2563eb"]];
-  const dir=pc(src.Direct),sea=pc(src.Search),oth=Math.max(0,100-dir-sea),org=pc(so),paid=pc(sp);
-  d.donuts=[["Traffic Sources",sea+"%","Search",[["Search",sea,"#2563eb"],["Direct",dir,"#f59e0b"],["Other",oth,"#d946ef"]]],["Search Traffic",org+"%","Organic",[["Organic",org,"#10b981"],["Paid",paid,"#f59e0b"],["Other",Math.max(0,100-org-paid),"#d1d5db"]]]];
-  d.pt={title:"Engagement",head:["Metric","Value",""],rows:[["Bounce rate",bounce.toFixed(1)+"%"],["Pages / visit",ppv.toFixed(1)],["Avg visit time",dur(secs)],["Category rank",it.categoryRank||"-"],["Country rank",it.countryRank?(it.countryRank.CountryCode+" #"+it.countryRank.Rank):"-"]]};
-  d.kt={head:"CPC",rows:kws.map(k=>[k.name,K(k.volume||0),"$"+(+k.cpc||0).toFixed(2),""])};
-  d.cl=tc.map(c=>[(RN&&RN.of(c.countryCode))||c.countryCode,(c.share*100).toFixed(1),FLAG(c.countryCode)]).concat(cs<1?[["Others",((1-cs)*100).toFixed(1),"🌍"]]:[]);
-  d.al={title:"Traffic Channels",rows:Object.entries(src).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]).map(e=>[e[0],pc(e[1])+"%"])};
-  d.snap=it.snapshotDate?it.snapshotDate.slice(0,7):"";
-  return d;
-}
-const MKT={US:"United States",GB:"United Kingdom",CA:"Canada",AU:"Australia"};
-/* Small sites: Google-search based estimate (sum of the markets returned by the backend) */
-function fromSearch(it,domain){
-  const rows=(it.markets||[]).filter(r=>!r.error),sum=k=>rows.reduce((a,r)=>a+(r[k]||0),0);
-  const org=sum("organic"),paid=sum("paid"),tot=rows.reduce((a,r)=>a+(r.total||0),0),ok=sum("orgKw"),pk=sum("paidKw");
-  const da=Math.max(0,...rows.map(r=>r.da||0));
-  if(tot<=0&&ok+pk===0)throw new Error("Google search se is domain ka koi measurable traffic nahi mila ("+rows.map(r=>r.market).join(", ")+"). Shayad site naye ho, ya in mulkon mein kisi keyword par rank nahi karti.");
-  const f=x=>tot>0?Math.round(x/tot*100):0,kt=ok+pk;
-  const d={domain,visits:[],organic:[],end:tot,labels:[],demo:false,noChart:true,search:true,mk:rows.map(r=>r.market).join(", ")};
-  d.kpis=[["👥","Search Visits",K(tot),null,"k0","#2563eb"],["📈","Organic Traffic",K(org),null,"k1","#16a34a"],["💰","Paid Search",K(paid),null,"k2","#a21caf"],["⭐","Organic Keywords",K(ok),null,"k3","#f59e0b"],["🛡️","Domain Authority",da||"-",null,"k4","#2563eb"]];
-  d.ins=[["👥","Total Search Traffic",K(tot),null,"#2563eb"],["🔍","Organic Traffic",K(org),null,"#16a34a"],["💰","Paid Traffic",K(paid),null,"#d946ef"],["⭐","Organic Keywords",K(ok),null,"#f59e0b"],["🛡️","Domain Authority",da||"-",null,"#2563eb"]];
-  d.donuts=[["Organic vs Paid",f(org)+"%","Organic",[["Organic",f(org),"#10b981"],["Paid",f(paid),"#f59e0b"],["Other",Math.max(0,100-f(org)-f(paid)),"#d1d5db"]]],["Keywords",ok,"Organic",[["Organic",kt?Math.round(ok/kt*100):0,"#2563eb"],["Paid",kt?Math.round(pk/kt*100):0,"#d946ef"]]]];
-  d.pt={title:"Traffic by Market",head:["Market","Visits",""],rows:rows.map(r=>[MKT[r.market]||r.market,K(r.total||0)])};
-  d.kt={head:"-",rows:[]};
-  d.cl=rows.map(r=>[MKT[r.market]||r.market,tot>0?((r.total||0)/tot*100).toFixed(1):"0.0",FLAG(r.market)]);
-  d.al={title:"Traffic Channels",rows:[["Organic search",f(org)+"%"],["Paid search",f(paid)+"%"]]};
-  return d;
-}
-const chg=c=>c==null?"":`<em style="color:${c<0?"#dc2626":"var(--up)"}">${c<0?"↓":"↑"} ${Math.abs(c)}%</em>`;
-const chs=c=>c==null?"":`<small style="color:${c<0?"#dc2626":"var(--up)"};font-weight:700">${c<0?"↓":"↑"} ${Math.abs(c)}%</small>`;
-function blankShape(){return{blank:true,visits:[],labels:[],end:0,kpis:[["👥","Total Visits","—",null,"k0"],["📈","Organic Traffic","—",null,"k1"],["↩️","Bounce Rate","—",null,"k2"],["⭐","Top Keywords","—",null,"k3"],["🏆","Global Rank","—",null,"k4"]]}}
-function renderBlank(){
-  $("#kpis").innerHTML=D.kpis.map(c=>`<div class="kpi ${c[4]}"><div style="display:flex;gap:10px;align-items:center"><span style="font-size:34px">${c[0]}</span><div><b>${c[2]}</b><span>${c[1]}</span></div></div></div>`).join("");
-  const t=(w,h)=>`<text x="${w/2}" y="${h/2}" text-anchor="middle" fill="#9ca3af" font-size="15" font-weight="600">Domain likh kar Analyze dabayein</text>`;
-  $("#main").innerHTML=t(800,280);$("#mini").innerHTML=t(300,120);
-  ["#pt","#kt","#cl","#ins","#d1","#d2","#al"].forEach(x=>$(x).innerHTML="");
-  $("#hv").textContent="—";$("#hg").innerHTML="";
-}
+function chart(){const d=D;line($("#main"),d?d.visits.slice(-range):[],d?d.labels.slice(-range):[],800,280)}
 function render(){
-  if(D.blank)return renderBlank();
-  const d=D,n=Math.min(range,d.visits.length),vis=d.visits.slice(-n),org=d.organic.slice(-n),lab=d.labels.slice(-n);
-  $("#kpis").innerHTML=d.kpis.map(c=>`<div class="kpi ${c[4]}"><div style="display:flex;gap:10px;align-items:center"><span style="font-size:34px">${c[0]}</span><div><b>${c[2]}</b><span>${c[1]}</span>${chg(c[3])}</div></div>${bars(c[5],d.visits.slice(-6).map((v,i)=>v*(0.8+i*0.05)))}</div>`).join("");
-  const nc=(w,h)=>`<text x="${w/2}" y="${h/2}" text-anchor="middle" fill="#9ca3af" font-size="14" font-weight="600">Search estimate mein mahine-wise history nahi hoti</text>`;
-  if(d.noChart)$("#main").innerHTML=nc(800,280);
-  else line($("#main"),[vis,org],["#dc2626","#f59e0b"],800,280,{l:44,r:20,t:30,b:28},{axes:1,labels:lab,badge:1});
-  const p=d.pt;$("#tp").textContent=p.title;
-  $("#pt").innerHTML=`<tr><th>${p.head[0]}</th><th class="r">${p.head[1]}</th><th class="r">${p.head[2]}</th></tr>`+p.rows.map(r=>`<tr><td>${r[0]}</td><td class="r">${r[1]}</td><td class="r up">${r[2]!=null?"↑ "+r[2]+"%":""}</td></tr>`).join("");
-  [["#t1","#d1"],["#t2","#d2"]].forEach(([t,e],i)=>{const x=d.donuts[i];$(t).textContent=x[0];donut($(e),x[1],x[2],x[3])});
-  $("#cl").innerHTML=d.cl.map(c=>`<div class="cty"><span>${c[2]}</span><span>${c[0]}</span><span style="width:90px" class="bar"><i style="width:${Math.min(100,c[1]*2.4)}%"></i></span><b style="width:44px;text-align:right">${c[1]}%</b></div>`).join("");
-  if(d.noChart)$("#mini").innerHTML=nc(300,120);
-  else line($("#mini"),[d.visits],["#dc2626"],300,120,{l:6,r:6,t:8,b:8},{});
-  $("#hv").textContent=K(d.end);$("#hg").innerHTML=chg(d.kpis[0][3]);
-  $("#ins").innerHTML=d.ins.map(i=>`<div class="ins"><span class="ic">${i[0]}</span><div><span>${i[1]}</span><b>${i[2]}</b> ${chs(i[3])}</div>${bars(i[4],d.visits.slice(-5).map((v,k)=>v*(1+k*.1)))}</div>`).join("");
-  $("#kt").innerHTML=`<tr><th>Keyword</th><th class="r">Search Volume</th><th class="r" id="kth">${d.kt.head}</th></tr>`+d.kt.rows.map(k=>`<tr><td>${k[0]}</td><td class="r">${k[1]}</td><td class="r"><b class="up">${k[2]}</b> ${k[3]}</td></tr>`).join("");
+  const d=D;
+  const kpis=d?d.kpis:["Total Visits","Organic Traffic","Traffic Value","Unique Visitors","DR"].map((t,i)=>["📊",t,"—",null,"k"+i]);
+  $("#kpis").innerHTML=kpis.map(c=>`<div class="kpi ${c[4]}"><span style="font-size:30px">${c[0]}</span><div><b>${c[2]}</b><span>${c[1]}</span></div></div>`).join("");
+  chart();
+  line($("#mini"),d?d.visits:[],d?d.labels:[],300,120);
+  if(!d)return;
+  $("#tp").textContent=d.pt.title;
+  $("#pt").innerHTML=d.pt.rows.map(r=>`<tr><td>${r[0]}</td><td class="r">${r[1]}</td></tr>`).join("");
+  d.donuts.forEach((x,i)=>{$("#t"+(i+1)).textContent=x[0];donut($("#d"+(i+1)),x[1],x[2],x[3])});
+  $("#cl").innerHTML=d.cl.map(c=>`<div class="cty"><span>${c[2]}</span><span>${c[0]}</span><span class="bar"><i style="width:${Math.min(100,c[1])}%"></i></span><b>${c[1]}%</b></div>`).join("");
+  $("#hv").textContent=K(d.end);
+  $("#ins").innerHTML=d.ins.map(i=>`<div class="ins"><span>${i[0]}</span><div><span>${i[1]}</span><b>${i[2]}</b></div></div>`).join("");
+  $("#kt").innerHTML=`<tr><th>Keyword</th><th class="r">Volume</th><th class="r">${d.kt.head}</th></tr>`+d.kt.rows.map(k=>`<tr><td>${k[0]}</td><td class="r">${k[1]}</td><td class="r">${k[2]}</td></tr>`).join("");
   $("#ta").textContent=d.al.title;
   $("#al").innerHTML=d.al.rows.map(a=>`<li>${a[0]}<b>${a[1]}</b></li>`).join("");
 }
 const note=t=>{const e=$("#note");e.textContent=t;e.style.color=/^Error/.test(t)?"#dc2626":"var(--mute)"};
-window.addEventListener("error",e=>note("Error: "+e.message));
 async function load(v){
   const b=$("#f button");b.disabled=true;b.textContent="⏳ Check ho raha hai...";
-  note("Data aa raha hai, thora intezar karein (pehli baar 5-15 second lag sakte hain)...");
+  note("Data aa raha hai, 1 minute tak lag sakta hai...");
   try{
     const r=await fetch("/api/analyze?domain="+encodeURIComponent(v));
     const j=await r.json().catch(()=>({}));
-    if(r.ok&&j._source==="search-estimate"){D=fromSearch(j,v);render();note(`"${v}": Similarweb ke paas is chhoti site ka data nahi tha, is liye Google search ka estimate dikhaya hai (${D.mk}). Ye sirf Google se aane wala traffic hai, Direct/Social shamil nahi, aur chhote numbers kam ya ziyada ho sakte hain.`);return}
-    if(r.ok){D=fromApify(j,v);render();note(`Asli estimates (Similarweb via Apify) for "${v}"${D.snap?", mahina "+D.snap:""}. Ye estimates hain, Google Analytics ke asal numbers nahi.`);return}
-    if(r.status===404)note("Error: backend (/api/analyze) nahi mila. GitHub mein api/analyze.js check karein.");
-    else if(j.code==="NO_TOKEN")note("Error: Vercel mein APIFY_TOKEN set nahi hai.");
-    else note("Error: "+(j.error||r.status)+(j.tried?" ("+j.tried.join(" | ")+")":""));
-  }catch(e){note("Error: "+e.message)}
+    if(!r.ok)throw new Error(j.error||r.status);
+    const data=fromApify(j,v);D=data;render();
+  }catch(e){note("Error: "+e.message+" (dashboard par agar data hai to wo pichhli domain ka hai)")}
   finally{b.disabled=false;b.textContent="🔍 Analyze"}
 }
-$("#f").onsubmit=e=>{e.preventDefault();const v=$("#dom").value.trim().replace(/^https?:\/\//,"").replace(/^www\./,"").replace(/\/.*$/,"").toLowerCase();if(!v){note("Pehle domain likhein.");return}load(v)};
-const setRange=m=>{range=m;document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",+b.dataset.m===m));$("#rng").value=m;render()};
-$("#tabs").onclick=e=>{if(e.target.tagName==="BUTTON")setRange(+e.target.dataset.m)};
-$("#rng").onchange=e=>setRange(+e.target.value);
-document.querySelectorAll("nav a").forEach(a=>a.addEventListener("click",()=>{document.querySelectorAll("nav a").forEach(x=>x.classList.remove("on"));a.classList.add("on")}));
-D=blankShape();render();
-note("Domain likh kar Analyze dabayein. Is dashboard mein koi pehle se likha hua data nahi hota.");
+$("#f").onsubmit=e=>{e.preventDefault();const v=$("#dom").value.trim().toLowerCase().replace(/^https?:\/\//,"").replace(/^www\./,"").replace(/\/.*$/,"");if(v)load(v);else note("Pehle domain likhein.")};
+$("#tabs").onclick=e=>{if(e.target.tagName!=="BUTTON")return;range=+e.target.dataset.m;document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b===e.target));chart()};
+render();
 </script>
+<script src="ahrefs.js"></script>
 </body>
 </html>
