@@ -73,8 +73,39 @@ function pickKeywords(it) {
   return [];
 }
 
+// The search actor only supports these markets (others give "invalid-input").
+const MARKETS = ["US", "GB", "CA", "AU"];
+const cleanMarkets = arr => arr.map(x => String(x).trim().toUpperCase()).filter(x => MARKETS.includes(x));
+
+// Keyword rows of the actor's "topKeywords" operation (one row per keyword, or one row holding a list).
+function normKeywords(items) {
+  if (!items || !items.length) return [];
+  const rowLike = o => o && (o.keyword || o.name || o.query || o.term);
+  const rows = rowLike(items[0]) ? items : pickKeywords(items[0]);
+  return rows.map(k => ({
+    keyword: k.keyword || k.name || k.query || k.term || "",
+    volume: Number(k.volume || k.searchVolume || k.search_volume) || 0,
+    traffic: Number(k.traffic || k.estimatedTraffic || k.estimatedValue || k.clicks) || 0,
+    position: k.position != null ? Number(k.position) : null
+  })).filter(k => k.keyword).slice(0, 10);
+}
+
+async function fetchKeywords(domain, markets, token) {
+  const errs = [];
+  for (const market of markets) {
+    try {
+      const items = await apify(SEARCH_ACTOR, { operation: "topKeywords", domain, market, maxKeywords: 10 }, SEARCH_TIMEOUT, token);
+      const k = normKeywords(items);
+      if (k.length) return { list: k, errs };
+      errs.push("keywords " + market + ": khali");
+    } catch (e) { errs.push("keywords " + market + ": " + String(e.message).slice(0, 90)); }
+  }
+  return { list: [], errs };
+}
+
 async function searchFill(domain, token, marketsOverride) {
-  const markets = marketsOverride || (process.env.SEARCH_MARKETS || "US,GB").split(",").map(x => x.trim()).filter(Boolean);
+  const markets = cleanMarkets(marketsOverride || (process.env.SEARCH_MARKETS || "US,GB").split(","));
+  if (!markets.length) return { _failed: true, errors: ["koi supported market nahi (US, GB, CA, AU)"] };
   const errs = [];
   const rows = await Promise.all(markets.map(async market => {
     try {
@@ -83,10 +114,15 @@ async function searchFill(domain, token, marketsOverride) {
     } catch (e) { errs.push(market + ": " + String(e.message).slice(0, 110)); return null; }
   }));
   const ok = rows.filter(Boolean);
-  if (!ok.length) return { _failed: true, errors: errs.length ? errs : ["actor ne khali jawab diya"] };
+  // Keywords: try the best market first, then the others.
+  const order = ok.slice().sort((a, b) => b.organic - a.organic).map(m => m.market);
+  const kwTry = order.concat(markets.filter(m => !order.includes(m)));
+  const kwRes = await fetchKeywords(domain, kwTry, token);
+  if (!ok.length && !kwRes.list.length) return { _failed: true, errors: errs.concat(kwRes.errs) };
+  if (!ok.length) return { totalVisits: 0, organicTraffic: 0, organicKeywords: kwRes.list.length, domainRating: null, topKeywords: kwRes.list, countryTraffic: [], _enriched: kwTry[0] };
   const organic = ok.reduce((t, m) => t + m.organic, 0);
   const da = ok.map(m => m.da).filter(x => x != null && isFinite(x));
-  const kwAll = [].concat(...ok.map(m => m.kwList)).sort((a, b) => b.traffic - a.traffic).slice(0, 10);
+  const kwAll = kwRes.list.length ? kwRes.list : [].concat(...ok.map(m => m.kwList)).sort((a, b) => b.traffic - a.traffic).slice(0, 10);
   return {
     totalVisits: ok.reduce((t, m) => t + (m.total || m.organic), 0),
     organicTraffic: organic,
@@ -236,9 +272,11 @@ module.exports = async (req, res) => {
   let [dr, fillRaw] = await Promise.all([drP, fillP]);
   // Search estimate failed for the default markets: retry with the site's own top visitor countries.
   if (fillRaw && fillRaw._failed && Array.isArray(it.topVisitorCountries) && it.topVisitorCountries.length) {
-    const own = it.topVisitorCountries.map(x => String(x).toUpperCase()).slice(0, 2);
-    const retry = await searchFill(domain, token, own);
-    if (!retry._failed) fillRaw = retry; else fillRaw.errors = fillRaw.errors.concat(retry.errors);
+    const own = cleanMarkets(it.topVisitorCountries).filter(m => !(process.env.SEARCH_MARKETS || "US,GB").includes(m)).slice(0, 2);
+    if (own.length) {
+      const retry = await searchFill(domain, token, own);
+      if (!retry._failed) fillRaw = retry; else fillRaw.errors = fillRaw.errors.concat(retry.errors);
+    }
   }
   const fill = fillRaw && !fillRaw._failed ? fillRaw : null;
   if (fillRaw && fillRaw._failed) it._fillError = fillRaw.errors.join(" | ");
