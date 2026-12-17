@@ -7,6 +7,7 @@
 const ACTOR = "s_actors~ahrefs-traffic-checker";   // Ahrefs live check (30-60s)
 const SEARCH_ACTOR = "sian.agency~similarweb-website-traffic-scraper"; // Google-search estimate, ~$0.04/market
 const DR_ACTOR = "datascraperes~bulk-domain-rating-checker";           // Ahrefs DR, ~$0.0005
+const BL_ACTOR = "s_actors~ahrefs-backlink-checker"; // Ahrefs backlinks + referring domains + DR (15-60s, ~$0.016)
 const RUN_TIMEOUT = 280;
 const SEARCH_TIMEOUT = 100;
 const RETRY_MS = Number(process.env.RETRY_MS) || 4000;
@@ -130,6 +131,17 @@ async function searchFill(domain, token, marketsOverride) {
   };
 }
 
+async function callBacklinks(domain, token) {
+  try {
+    const items = await apify(BL_ACTOR, { domains: [domain], targets: [domain], urls: [domain], domain, maxItems: 1 }, 100, token);
+    const r = items[0];
+    if (!r) return null;
+    const pick = (...ks) => { for (const k of ks) { const v = Number(r[k]); if (isFinite(v) && v > 0) return v; } return null; };
+    return { dr: pick("targetDomainRating", "domainRating"), backlinks: pick("targetBacklinks", "backlinks"),
+      refdomains: pick("targetReferringDomains", "referringDomains", "refdomains"), dofollow: pick("targetDofollowBacklinksPercent") };
+  } catch (e) { return null; }
+}
+
 async function callDR(domain, token) {
   try {
     const items = await apify(DR_ACTOR, { targets: [domain] }, 60, token);
@@ -198,7 +210,7 @@ function toDashboard(domain, a) {
     estimatedMonthlyVisits: est,
     trafficSources: sources,
     topCountryShares: countries,
-    topKeywords: kws.map(k => ({ name: k.keyword, esitmatedValue: num(k.traffic), cpc: null })),
+    topKeywords: kws.map(k => ({ name: k.keyword, esitmatedValue: num(k.traffic), volume: num(k.volume), position: k.position != null ? num(k.position) : null, cpc: null })),
     keywordVolumes: kws.map(k => ({ name: k.keyword, volume: num(k.volume) })),
     globalRank: a.trafficRank || null,
     pagesPerVisit: visits && a.pageViews ? num(a.pageViews) / visits : null,
@@ -255,7 +267,11 @@ module.exports = async (req, res) => {
     if (!adm.ok) { res.setHeader("Cache-Control", "no-store"); return res.status(429).json({ error: adm.msg }); }
   }
 
-  const drP = callDR(domain, token);
+  const drP = callBacklinks(domain, token).then(async bl => {
+    bl = bl || {};
+    if (!(bl.dr > 0)) bl.dr = await callDR(domain, token);
+    return bl;
+  });
   const fillP = searchFill(domain, token);
   let it;
   try {
@@ -265,7 +281,7 @@ module.exports = async (req, res) => {
     return res.status(502).json({ error: `${domain} ka traffic data nahi mila. ${e.message}` });
   }
   const within = (p, ms, fb) => Promise.race([p, new Promise(r => setTimeout(() => r(fb), ms))]);
-  let [dr, fillRaw] = await Promise.all([within(drP, 8000, null), within(fillP, 8000, { _failed: true, errors: ["search estimate der se aaya, chhoda gaya"] })]);
+  let [bl, fillRaw] = await Promise.all([within(drP, 8000, null), within(fillP, 8000, { _failed: true, errors: ["search estimate der se aaya, chhoda gaya"] })]);
   // Search estimate failed for the default markets: retry with the site's own top visitor countries.
   if (fillRaw && fillRaw._failed && Array.isArray(it.topVisitorCountries) && it.topVisitorCountries.length) {
     const own = cleanMarkets(it.topVisitorCountries).filter(m => !(process.env.SEARCH_MARKETS || "US,GB").includes(m)).slice(0, 2);
@@ -276,7 +292,12 @@ module.exports = async (req, res) => {
   }
   const fill = fillRaw && !fillRaw._failed ? fillRaw : null;
   if (fillRaw && fillRaw._failed) it._fillError = fillRaw.errors.join(" | ");
-  if (!(Number(it.domainRating) > 0) && dr != null) it.domainRating = dr;
+  if (bl) {
+    if (!(Number(it.domainRating) > 0) && bl.dr > 0) it.domainRating = bl.dr;
+    if (bl.backlinks) it.backlinks = bl.backlinks;
+    if (bl.refdomains) it.referringDomains = bl.refdomains;
+    if (bl.dofollow != null) it.dofollowPercent = bl.dofollow;
+  }
   if (fill) {
     let used = false;
     if (!(Number(it.organicKeywords) > 0)) { it.organicKeywords = fill.organicKeywords; used = true; }
