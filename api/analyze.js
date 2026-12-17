@@ -7,7 +7,7 @@
 const ACTOR = "s_actors~ahrefs-traffic-checker";   // Ahrefs live check (30-60s)
 const SEARCH_ACTOR = "sian.agency~similarweb-website-traffic-scraper"; // Google-search estimate, ~$0.04/market
 const DR_ACTOR = "datascraperes~bulk-domain-rating-checker";           // Ahrefs DR, ~$0.0005
-const BL_ACTOR = "s_actors~ahrefs-backlink-checker"; // Ahrefs backlinks + referring domains + DR (15-60s, ~$0.016)
+const SEO_ACTOR = "s_actors~ahrefs-seo-checker"; // all-in-one Ahrefs: DR, backlinks, top pages, countries, keywords (live checks)
 const RUN_TIMEOUT = 280;
 const SEARCH_TIMEOUT = 100;
 const RETRY_MS = Number(process.env.RETRY_MS) || 4000;
@@ -131,14 +131,41 @@ async function searchFill(domain, token, marketsOverride) {
   };
 }
 
-async function callBacklinks(domain, token) {
+const first = (o, ks) => { for (const k of ks) if (o && o[k] != null && o[k] !== "") return o[k]; return null; };
+const numOf = v => { const x = Number(v); return isFinite(x) ? x : 0; };
+const posNum = (o, ks) => { for (const k of ks) { const x = Number(o && o[k]); if (isFinite(x) && x > 0) return x; } return null; };
+
+// One all-in-one Ahrefs run: DR, backlinks, referring domains, top pages, top countries, top keywords.
+async function callSeo(domain, token) {
   try {
-    const items = await apify(BL_ACTOR, { domains: [domain], targets: [domain], urls: [domain], domain, maxItems: 1 }, 100, token);
+    const items = await apify(SEO_ACTOR, { targets: [domain], includeBacklinks: true, includeTopPages: true }, 150, token);
     const r = items[0];
     if (!r) return null;
-    const pick = (...ks) => { for (const k of ks) { const v = Number(r[k]); if (isFinite(v) && v > 0) return v; } return null; };
-    return { dr: pick("targetDomainRating", "domainRating"), backlinks: pick("targetBacklinks", "backlinks"),
-      refdomains: pick("targetReferringDomains", "referringDomains", "refdomains"), dofollow: pick("targetDofollowBacklinksPercent") };
+    const arr = k => (Array.isArray(r[k]) ? r[k] : []);
+    const keywords = arr("topKeywords").map(k => {
+      const pos = first(k, ["position", "rank"]);
+      return { keyword: String(first(k, ["keyword", "name", "query"]) || ""), volume: numOf(first(k, ["volume", "searchVolume"])),
+        traffic: numOf(first(k, ["traffic", "estimatedTraffic"])), position: pos != null ? numOf(pos) : null };
+    }).filter(k => k.keyword);
+    const cs = arr("topCountries").map(c => ({ country: String(first(c, ["country", "countryCode", "code", "name"]) || ""),
+      traffic: numOf(first(c, ["traffic", "organicTraffic", "visits"])), share: first(c, ["share", "sharePercent", "percent", "percentage"]) }));
+    const tt = cs.reduce((t, c) => t + c.traffic, 0);
+    let ss = cs.reduce((t, c) => t + (c.share != null ? numOf(c.share) : 0), 0);
+    const scale = ss > 0 && ss <= 1.5 ? 100 : 1;   // shares given as fractions
+    const countries = cs.filter(c => c.country).map(c => ({ country: c.country, organicTraffic: c.traffic,
+      sharePercent: c.share != null ? +(numOf(c.share) * scale).toFixed(1) : (tt ? +(c.traffic / tt * 100).toFixed(1) : 0) })).filter(c => c.sharePercent > 0);
+    const topPages = arr("topPages").map(p => ({ url: String(first(p, ["url", "page", "path", "name"]) || ""),
+      traffic: numOf(first(p, ["traffic", "estimatedTraffic", "organicTraffic"])) })).filter(p => p.url);
+    const competitors = arr("competitors").map(c => ({ domain: String(first(c, ["domain", "website", "name"]) || ""),
+      organicTraffic: numOf(first(c, ["organicTraffic", "traffic"])), organicTrafficChange: numOf(first(c, ["organicTrafficChange", "trafficChange", "change"])),
+      pages: numOf(first(c, ["pages"])) })).filter(c => c.domain);
+    return { raw: r, keywords, countries, topPages, competitors,
+      dr: posNum(r, ["domainRating", "dr", "DR", "targetDomainRating"]),
+      backlinks: posNum(r, ["backlinks", "targetBacklinks"]),
+      refdomains: posNum(r, ["referringDomains", "refdomains", "targetReferringDomains"]),
+      dofollow: posNum(r, ["dofollowBacklinksPercent", "targetDofollowBacklinksPercent", "dofollowPercent"]),
+      organicKeywords: posNum(r, ["organicKeywords", "keywordsCount", "keywords"]),
+      trafficValue: posNum(r, ["trafficValueUsd", "trafficValue"]) };
   } catch (e) { return null; }
 }
 
@@ -267,12 +294,8 @@ module.exports = async (req, res) => {
     if (!adm.ok) { res.setHeader("Cache-Control", "no-store"); return res.status(429).json({ error: adm.msg }); }
   }
 
-  const drP = callBacklinks(domain, token).then(async bl => {
-    bl = bl || {};
-    if (!(bl.dr > 0)) bl.dr = await callDR(domain, token);
-    return bl;
-  });
-  const fillP = searchFill(domain, token);
+  // Run at the same time: Ahrefs live traffic check + the all-in-one SEO checker (4 runs at most).
+  const seoP = callSeo(domain, token);
   let it;
   try {
     it = await callAhrefs(domain, token);
@@ -281,32 +304,38 @@ module.exports = async (req, res) => {
     return res.status(502).json({ error: `${domain} ka traffic data nahi mila. ${e.message}` });
   }
   const within = (p, ms, fb) => Promise.race([p, new Promise(r => setTimeout(() => r(fb), ms))]);
-  let [bl, fillRaw] = await Promise.all([within(drP, 8000, null), within(fillP, 8000, { _failed: true, errors: ["search estimate der se aaya, chhoda gaya"] })]);
-  // Search estimate failed for the default markets: retry with the site's own top visitor countries.
-  if (fillRaw && fillRaw._failed && Array.isArray(it.topVisitorCountries) && it.topVisitorCountries.length) {
-    const own = cleanMarkets(it.topVisitorCountries).filter(m => !(process.env.SEARCH_MARKETS || "US,GB").includes(m)).slice(0, 2);
-    if (own.length) {
-      const retry = await searchFill(domain, token, own);
-      if (!retry._failed) fillRaw = retry; else fillRaw.errors = fillRaw.errors.concat(retry.errors);
-    }
+  const seo = await within(seoP, 40000, null);
+  if (seo) {
+    if (!(Number(it.domainRating) > 0) && seo.dr) it.domainRating = seo.dr;
+    if (seo.backlinks) it.backlinks = seo.backlinks;
+    if (seo.refdomains) it.referringDomains = seo.refdomains;
+    if (seo.dofollow != null) it.dofollowPercent = seo.dofollow;
+    if (!(Number(it.organicKeywords) > 0) && seo.organicKeywords) it.organicKeywords = seo.organicKeywords;
+    if (!(Number(it.trafficValueUsd) > 0) && seo.trafficValue) it.trafficValueUsd = seo.trafficValue;
+    if (seo.topPages.length) it.topPages = seo.topPages;
+    if (!(it.topKeywords || []).length && seo.keywords.length) it.topKeywords = seo.keywords;
+    if (!(it.countryTraffic || []).length && seo.countries.length) it.countryTraffic = seo.countries;
+    if (!(it.competitors || []).length && seo.competitors.length) it.competitors = seo.competitors;
+    if (req.query.raw) it._seoRaw = seo.raw;
   }
-  const fill = fillRaw && !fillRaw._failed ? fillRaw : null;
-  if (fillRaw && fillRaw._failed) it._fillError = fillRaw.errors.join(" | ");
-  if (bl) {
-    if (!(Number(it.domainRating) > 0) && bl.dr > 0) it.domainRating = bl.dr;
-    if (bl.backlinks) it.backlinks = bl.backlinks;
-    if (bl.refdomains) it.referringDomains = bl.refdomains;
-    if (bl.dofollow != null) it.dofollowPercent = bl.dofollow;
+  // Only if the SEO checker failed completely: Google-search estimate as a backup.
+  let fill = null;
+  if (!seo) {
+    const fr = await within(searchFill(domain, token), 15000, { _failed: true, errors: ["search estimate der se aaya, chhoda gaya"] });
+    if (fr && !fr._failed) {
+      fill = fr;
+      if (!(Number(it.organicKeywords) > 0)) it.organicKeywords = fill.organicKeywords;
+      if (!(it.countryTraffic || []).length) it.countryTraffic = fill.countryTraffic;
+      if (!(it.topKeywords || []).length && fill.topKeywords.length) it.topKeywords = fill.topKeywords;
+      if (!(Number(it.domainRating) > 0) && fill.domainRating != null) it.domainRating = fill.domainRating;
+      it._enriched = fill._enriched;
+    } else if (fr) it._fillError = (fr.errors || []).join(" | ");
   }
-  if (fill) {
-    let used = false;
-    if (!(Number(it.organicKeywords) > 0)) { it.organicKeywords = fill.organicKeywords; used = true; }
-    if (!(it.countryTraffic || []).length) { it.countryTraffic = fill.countryTraffic; used = true; }
-    if (!(it.topKeywords || []).length && fill.topKeywords.length) { it.topKeywords = fill.topKeywords; used = true; }
-    if (!(Number(it.domainRating) > 0) && fill.domainRating != null) it.domainRating = fill.domainRating;
-    if (!(Number(it.organicTraffic) > 0)) { it.organicTraffic = fill.organicTraffic; used = true; }
-    if (used) it._enriched = fill._enriched;
+  if (!(Number(it.domainRating) > 0)) {
+    const dr = await within(callDR(domain, token), 8000, null);
+    if (dr != null) it.domainRating = dr;
   }
+  if (it._enriched && !(Number(it.organicTraffic) > 0)) it.organicTraffic = fill.organicTraffic;
   if (!(Number(it.organicTraffic) > 0) || it._enriched) {
     const sc = (it.trafficChannels || []).find(c => String(c.channel).toLowerCase() === "search");
     if (sc && Number(sc.visits) > 0) it.organicTraffic = Math.round(Number(sc.visits));
@@ -317,7 +346,7 @@ module.exports = async (req, res) => {
     return res.status(200).json({ _actor: ACTOR, raw: it });
   }
   const out = Object.assign(toDashboard(domain, it), { _source: "ahrefs", _actor: ACTOR });
-  if (rd && fill) {
+  if (rd && (seo || fill)) {
     const days = Number(process.env.RESULT_TTL_DAYS) || 7;
     try { await rd(["SET", "res:" + domain, JSON.stringify(out), "EX", days * 86400]); } catch (e) {}
   }
