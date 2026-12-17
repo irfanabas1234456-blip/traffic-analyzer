@@ -56,7 +56,7 @@ window.fromApify = function (j, v) {
   if (!ins.length) ins.push(["ℹ️", "Ahrefs ke paas is site ka zyada data nahi", "—"]);
 
   // Keywords
-  const kt = { head: "Traffic", rows: (j.topKeywords || []).map(k => [k.keyword || k.name, K(n(k.volume)), K(n(k.traffic != null ? k.traffic : k.esitmatedValue))]) };
+  const kt = { head: "Traffic", rows: (j.topKeywords || []).map(k => [k.keyword || k.name, K(n(k.volume)), K(n(k.traffic != null ? k.traffic : k.esitmatedValue)), k.position != null ? k.position : null]) };
 
   // Right-hand list: competitors, else channels
   const comp = (j.competitors || []).filter(c => c && c.domain);
@@ -76,9 +76,30 @@ window.fromApify = function (j, v) {
       ["Traffic Channels", K(visits), "visits", chItems],
       ["Organic by Country", K(n(j.organicTraffic)), "organic", cItems]
     ],
-    cl, ins, kt, al, clRank: rankOnly
+    cl, ins, kt, al, clRank: rankOnly, j
   };
 };
+
+// Extra cards under the charts: backlinks / popularity, top pages; keyword table with position.
+function extras(d) {
+  const j = d.j || {}, n = x => (typeof x === "number" && isFinite(x) ? x : 0);
+  const old = document.getElementById("xtra"); if (old) old.remove();
+  const pop = [];
+  if (n(j.organicTraffic)) pop.push(["Organic traffic", K(n(j.organicTraffic))]);
+  if (n(j.trafficValueUsd)) pop.push(["Traffic value", "$" + K(n(j.trafficValueUsd))]);
+  if (n(j.organicKeywords)) pop.push(["Organic keywords", K(n(j.organicKeywords))]);
+  if (n(j.referringDomains)) pop.push(["Referring domains", K(n(j.referringDomains))]);
+  if (n(j.backlinks)) pop.push(["Backlinks", K(n(j.backlinks))]);
+  if (n(j.dofollowPercent)) pop.push(["Dofollow backlinks", Math.round(n(j.dofollowPercent)) + "%"]);
+  const pages = (j.topPages || []).map(p => [p.url || p.page || p.path || p.name || "", n(p.traffic != null ? p.traffic : (p.estimatedTraffic != null ? p.estimatedTraffic : p.organicTraffic))]).filter(p => p[0]).slice(0, 5);
+  let html = "";
+  if (pop.length) html += '<div class="card"><div class="hd">Backlinks &amp; Popularity</div><table>' + pop.map(r => "<tr><td>" + r[0] + '</td><td class="r">' + r[1] + "</td></tr>").join("") + "</table></div>";
+  if (pages.length) html += '<div class="card"><div class="hd">Top Pages</div><table><tr><th>Page</th><th class="r">Estimated Traffic</th></tr>' + pages.map(p => "<tr><td>" + p[0] + '</td><td class="r">' + K(p[1]) + "</td></tr>").join("") + "</table></div>";
+  if (html) { const el = document.createElement("div"); el.className = "two"; el.id = "xtra"; el.innerHTML = html; document.querySelector(".two").insertAdjacentElement("afterend", el); }
+  if (d.kt.rows.some(r => r[3] != null))
+    document.getElementById("kt").innerHTML = '<tr><th>Keyword</th><th class="r">Pos.</th><th class="r">Volume</th><th class="r">' + d.kt.head + "</th></tr>" +
+      d.kt.rows.map(r => "<tr><td>" + r[0] + '</td><td class="r">' + (r[3] != null ? r[3] : "—") + '</td><td class="r">' + r[1] + '</td><td class="r">' + r[2] + "</td></tr>").join("");
+}
 
 // One request: the dashboard shows everything together once the data is ready.
 window.load = async function (v) {
@@ -92,6 +113,7 @@ window.load = async function (v) {
     if (!r.ok) throw new Error(j.error || r.status);
     D = window.fromApify(j, v); render();
     // No shares known (small site): show only flag + country name, no bar and no %.
+    extras(D);
     if (D.clRank) $("#cl").innerHTML = D.cl.map(c => `<div class="cty"><span>${c[2]}</span><span>${c[0]}</span></div>`).join("");
   } catch (e) { note("Error: " + e.message + " (dashboard par agar data hai to wo pichhli domain ka hai)"); }
   finally { b.disabled = false; b.textContent = "🔍 Analyze"; }
