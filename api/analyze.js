@@ -139,7 +139,7 @@ const posNum = (o, ks) => { for (const k of ks) { const x = Number(o && o[k]); i
 async function callSeo(domain, token, dbg) {
   dbg = dbg || {};
   try {
-    const items = await apify(SEO_ACTOR, { targets: [domain], includeBacklinks: true, includeTopPages: true }, 150, token);
+    const items = await apify(SEO_ACTOR, { targets: [domain], includeBacklinks: true, includeTopPages: false }, 150, token);
     const r = items[0];
     if (!r) { dbg.err = "actor ne khali jawab diya (0 rows)"; return null; }
     const arr = k => (Array.isArray(r[k]) ? r[k] : []);
@@ -279,7 +279,7 @@ module.exports = async (req, res) => {
 
   if (req.query.seo) {
     // Debug: /api/analyze?domain=x.com&seo=1 runs only the all-in-one SEO checker and shows its raw answer.
-    const input = { targets: [domain], includeBacklinks: true, includeTopPages: true };
+    const input = { targets: [domain], includeBacklinks: true, includeTopPages: false };
     try {
       const t0 = Date.now();
       const items = await apify(SEO_ACTOR, input, 150, token);
@@ -317,8 +317,13 @@ module.exports = async (req, res) => {
     return res.status(502).json({ error: `${domain} ka traffic data nahi mila. ${e.message}` });
   }
   const within = (p, ms, fb) => Promise.race([p, new Promise(r => setTimeout(() => r(fb), ms))]);
-  const seo = await within(seoP, 40000, null);
-  if (!seo) it._seoError = seoDbg.err || "40 second mein SEO checker ka jawab nahi aaya (actor abhi chal raha tha)";
+  // If Ahrefs gave no keywords/countries (small site), start the Google-search estimate now, so it runs
+  // while we wait for the SEO checker (no extra waiting time).
+  const lacking = !(it.topKeywords || []).length || !(it.countryTraffic || []).length;
+  const fillP = lacking ? searchFill(domain, token) : null;
+  const failed = { _failed: true, errors: ["search estimate der se aaya, chhoda gaya"] };
+  const [seo, fillRaw] = await Promise.all([within(seoP, 45000, null), fillP ? within(fillP, 45000, failed) : Promise.resolve(null)]);
+  if (!seo) it._seoError = seoDbg.err || "SEO checker ka jawab waqt par nahi aaya (actor abhi chal raha tha)";
   if (seo) {
     if (!(Number(it.domainRating) > 0) && seo.dr) it.domainRating = seo.dr;
     if (seo.backlinks) it.backlinks = seo.backlinks;
@@ -332,19 +337,16 @@ module.exports = async (req, res) => {
     if (!(it.competitors || []).length && seo.competitors.length) it.competitors = seo.competitors;
     if (req.query.raw) it._seoRaw = seo.raw;
   }
-  // Only if the SEO checker failed completely: Google-search estimate as a backup.
   let fill = null;
-  if (!seo) {
-    const fr = await within(searchFill(domain, token), 15000, { _failed: true, errors: ["search estimate der se aaya, chhoda gaya"] });
-    if (fr && !fr._failed) {
-      fill = fr;
-      if (!(Number(it.organicKeywords) > 0)) it.organicKeywords = fill.organicKeywords;
-      if (!(it.countryTraffic || []).length) it.countryTraffic = fill.countryTraffic;
-      if (!(it.topKeywords || []).length && fill.topKeywords.length) it.topKeywords = fill.topKeywords;
-      if (!(Number(it.domainRating) > 0) && fill.domainRating != null) it.domainRating = fill.domainRating;
-      it._enriched = fill._enriched;
-    } else if (fr) it._fillError = (fr.errors || []).join(" | ");
-  }
+  if (fillRaw && !fillRaw._failed) {
+    fill = fillRaw;
+    if (!(Number(it.organicKeywords) > 0)) it.organicKeywords = fill.organicKeywords;
+    if (!(it.topKeywords || []).length && fill.topKeywords.length) it.topKeywords = fill.topKeywords;
+    // Google-search countries are only US/GB/CA/AU. Do not use them if Ahrefs already named the real top countries.
+    if (!(it.countryTraffic || []).length && !(it.topVisitorCountries || []).length) it.countryTraffic = fill.countryTraffic;
+    if (!(Number(it.domainRating) > 0) && fill.domainRating != null) it.domainRating = fill.domainRating;
+    it._enriched = fill._enriched;
+  } else if (fillRaw) it._fillError = (fillRaw.errors || []).join(" | ");
   if (!(Number(it.domainRating) > 0)) {
     const dr = await within(callDR(domain, token), 8000, null);
     if (dr != null) it.domainRating = dr;
