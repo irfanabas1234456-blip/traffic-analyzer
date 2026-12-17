@@ -136,11 +136,12 @@ const numOf = v => { const x = Number(v); return isFinite(x) ? x : 0; };
 const posNum = (o, ks) => { for (const k of ks) { const x = Number(o && o[k]); if (isFinite(x) && x > 0) return x; } return null; };
 
 // One all-in-one Ahrefs run: DR, backlinks, referring domains, top pages, top countries, top keywords.
-async function callSeo(domain, token) {
+async function callSeo(domain, token, dbg) {
+  dbg = dbg || {};
   try {
     const items = await apify(SEO_ACTOR, { targets: [domain], includeBacklinks: true, includeTopPages: true }, 150, token);
     const r = items[0];
-    if (!r) return null;
+    if (!r) { dbg.err = "actor ne khali jawab diya (0 rows)"; return null; }
     const arr = k => (Array.isArray(r[k]) ? r[k] : []);
     const keywords = arr("topKeywords").map(k => {
       const pos = first(k, ["position", "rank"]);
@@ -166,7 +167,7 @@ async function callSeo(domain, token) {
       dofollow: posNum(r, ["dofollowBacklinksPercent", "targetDofollowBacklinksPercent", "dofollowPercent"]),
       organicKeywords: posNum(r, ["organicKeywords", "keywordsCount", "keywords"]),
       trafficValue: posNum(r, ["trafficValueUsd", "trafficValue"]) };
-  } catch (e) { return null; }
+  } catch (e) { dbg.err = String(e.message).slice(0, 300); return null; }
 }
 
 async function callDR(domain, token) {
@@ -276,6 +277,17 @@ module.exports = async (req, res) => {
     } catch (e) { return res.status(502).json({ error: e.message }); }
   }
 
+  if (req.query.seo) {
+    // Debug: /api/analyze?domain=x.com&seo=1 runs only the all-in-one SEO checker and shows its raw answer.
+    const input = { targets: [domain], includeBacklinks: true, includeTopPages: true };
+    try {
+      const t0 = Date.now();
+      const items = await apify(SEO_ACTOR, input, 150, token);
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json({ input, seconds: Math.round((Date.now() - t0) / 1000), count: items.length, item: items[0] || null });
+    } catch (e) { return res.status(200).json({ input, error: String(e.message).slice(0, 400) }); }
+  }
+
   const rd = redisClient();
   if (rd && !req.query.raw) {
     const fresh = !!req.query.fresh;
@@ -295,7 +307,8 @@ module.exports = async (req, res) => {
   }
 
   // Run at the same time: Ahrefs live traffic check + the all-in-one SEO checker (4 runs at most).
-  const seoP = callSeo(domain, token);
+  const seoDbg = {};
+  const seoP = callSeo(domain, token, seoDbg);
   let it;
   try {
     it = await callAhrefs(domain, token);
@@ -305,6 +318,7 @@ module.exports = async (req, res) => {
   }
   const within = (p, ms, fb) => Promise.race([p, new Promise(r => setTimeout(() => r(fb), ms))]);
   const seo = await within(seoP, 40000, null);
+  if (!seo) it._seoError = seoDbg.err || "40 second mein SEO checker ka jawab nahi aaya (actor abhi chal raha tha)";
   if (seo) {
     if (!(Number(it.domainRating) > 0) && seo.dr) it.domainRating = seo.dr;
     if (seo.backlinks) it.backlinks = seo.backlinks;
